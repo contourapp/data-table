@@ -260,6 +260,9 @@ export function TableFilters<TData extends object>({
       0
     ) {
       rows.removeAttribute('data-wrapped');
+      rows
+        .querySelectorAll(`.${classNames.toolbarDivider}`)
+        .forEach((divider) => divider.removeAttribute('data-hidden'));
       groups.forEach(markOverflow);
       return undefined;
     }
