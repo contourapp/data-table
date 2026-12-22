@@ -5,10 +5,20 @@ import {
   IconArrowUp,
   IconArrowsSort,
 } from '@tabler/icons-react';
-import { Subscribe } from '@tanstack/react-table';
+import { Subscribe, type SortingState } from '@tanstack/react-table';
 
 import { classNames } from '../classNames.js';
 import type { Column } from '../features.js';
+
+/**
+ * The sorts the user can see. A hidden column's sort (a grouping key, say)
+ * still orders the rows but takes no place in the headers' numbering.
+ */
+export const visibleSorting = <TData extends object>(
+  table: Column<TData>['table'],
+  sorting: SortingState,
+): SortingState =>
+  sorting.filter((sort) => table.getColumn(sort.id)?.getIsVisible() ?? true);
 
 export interface SortIndicatorProps<TData extends object> {
   column: Column<TData>;
@@ -23,7 +33,8 @@ export function SortIndicator<TData extends object>({
       source={column.table.atoms.sorting}
       selector={(sorting) => sorting}
     >
-      {(sorting) => {
+      {(allSorting) => {
+        const sorting = visibleSorting(column.table, allSorting);
         const index = sorting.findIndex((sort) => sort.id === column.id);
         const sort = index === -1 ? undefined : sorting[index];
 

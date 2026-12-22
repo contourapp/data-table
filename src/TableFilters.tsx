@@ -548,6 +548,36 @@ export function TableFilters<TData extends object>({
             )}
           </ActionIcon.Group>
         </Group>
+        {groupingEnabled && (
+          <Box className={classNames.toolbarDivider} aria-hidden />
+        )}
+        {groupingEnabled && (
+          <Group
+            gap="xs"
+            wrap="nowrap"
+            className={classNames.toolbarGroup}
+            data-kind="group"
+            aria-label="Grouping"
+            role="group"
+          >
+            <Box
+              className={classNames.toolbarGroupIcon}
+              data-active={hasGrouping || undefined}
+              aria-hidden
+            >
+              <IconListTree size={14} stroke={1.5} />
+            </Box>
+            {hasGrouping && grouping !== null ? (
+              <GroupRow
+                grouping={grouping}
+                options={groupOptions}
+                onChange={(value) => onGroupingChange?.(value)}
+              />
+            ) : (
+              groupAddMenu
+            )}
+          </Group>
+        )}
         {showSorting && (
           <Box className={classNames.toolbarDivider} aria-hidden />
         )}
@@ -598,36 +628,6 @@ export function TableFilters<TData extends object>({
                 </Tooltip>
               )}
             </ActionIcon.Group>
-          </Group>
-        )}
-        {groupingEnabled && (
-          <Box className={classNames.toolbarDivider} aria-hidden />
-        )}
-        {groupingEnabled && (
-          <Group
-            gap="xs"
-            wrap="nowrap"
-            className={classNames.toolbarGroup}
-            data-kind="group"
-            aria-label="Grouping"
-            role="group"
-          >
-            <Box
-              className={classNames.toolbarGroupIcon}
-              data-active={hasGrouping || undefined}
-              aria-hidden
-            >
-              <IconListTree size={14} stroke={1.5} />
-            </Box>
-            {hasGrouping && grouping !== null ? (
-              <GroupRow
-                grouping={grouping}
-                options={groupOptions}
-                onChange={(value) => onGroupingChange?.(value)}
-              />
-            ) : (
-              groupAddMenu
-            )}
           </Group>
         )}
         {trailing && (

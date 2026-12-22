@@ -262,6 +262,22 @@ describe('TableFilters grouping and slots', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('puts the grouping ahead of the sorts', () => {
+    renderFilters([], vi.fn(), {
+      groupOptions: options,
+      grouping: 'region',
+      onGroupingChange: vi.fn(),
+      sorting: [{ id: 'name', desc: false }],
+      onSortingChange: vi.fn(),
+    });
+    const grouping = screen.getByRole('group', { name: 'Grouping' });
+    const sorting = screen.getByRole('group', { name: 'Sorting' });
+    expect(
+      grouping.compareDocumentPosition(sorting) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it('shows the grouping as a chip and clears it from its own action', () => {
     const onGroupingChange = vi.fn<(grouping: string | null) => void>();
     renderFilters([], vi.fn(), {
