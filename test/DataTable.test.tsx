@@ -151,6 +151,25 @@ const positions = () =>
     (el) => el.textContent,
   );
 
+it('numbers header sorts without those on hidden columns', () => {
+  renderTable({
+    columns: [
+      { accessorKey: 'name', header: 'Name' },
+      { accessorKey: 'id', header: 'Id' },
+    ],
+    sorting: [
+      { id: 'id', desc: false },
+      { id: 'name', desc: false },
+    ],
+    onSortingChange: vi.fn(),
+    columnVisibility: { id: false },
+  });
+  expect(
+    screen.getByRole('button', { name: 'Name, ascending, priority 1' }),
+  ).toBeInTheDocument();
+  expect(positions()).toEqual([]);
+});
+
 it('stacks header sorts and retains priorities when toggling or removing one', () => {
   renderTable({
     columns: [

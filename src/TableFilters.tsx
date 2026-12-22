@@ -16,11 +16,19 @@ import {
   IconEraser,
   IconFilter,
   IconFilterFilled,
+  IconListTree,
   IconPlus,
   IconX,
 } from '@tabler/icons-react';
 import type { SortingState } from '@tanstack/react-table';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import { useChipReorder, reorder } from './chipReorder.js';
 import { classNames } from './classNames.js';
@@ -45,6 +53,7 @@ import {
   DEFAULT_FILTER_CONNECTOR,
 } from './filterHelpers.js';
 import { FilterRow } from './FilterRow.js';
+import { GroupRow } from './GroupRow.js';
 import { SortRow, type ColumnSort } from './SortRow.js';
 
 export interface TableFiltersProps<TData extends object> {
@@ -63,6 +72,14 @@ export interface TableFiltersProps<TData extends object> {
   onSortingChange?: (sorting: SortingState) => void;
   /** Upper bound on simultaneous sorts. */
   maxSorts?: number;
+  /** Ways to group the rows; omit onGroupingChange to hide the control. */
+  groupOptions?: { value: string; label: string }[];
+  grouping?: string | null;
+  onGroupingChange?: (grouping: string | null) => void;
+  /** The host's own controls, shown before the filters in the same row. */
+  leading?: ReactNode;
+  /** The host's own controls, shown at the end of the row. */
+  trailing?: ReactNode;
 }
 
 /** Fades only edges with clipped content, preserving visible controls. */
@@ -75,6 +92,7 @@ const markOverflow = (group: HTMLElement) => {
 const EMPTY_CUSTOM_FILTERS: CustomFilter[] = [];
 const EMPTY_CUSTOM_FILTER_OPTIONS: CustomFilterOption[] = [];
 const EMPTY_SORTING: SortingState = [];
+const EMPTY_GROUP_OPTIONS: { value: string; label: string }[] = [];
 
 export function TableFilters<TData extends object>({
   columns,
@@ -88,8 +106,15 @@ export function TableFilters<TData extends object>({
   sorting = EMPTY_SORTING,
   onSortingChange,
   maxSorts = DEFAULT_MAX_SORTS,
+  groupOptions = EMPTY_GROUP_OPTIONS,
+  grouping = null,
+  onGroupingChange,
+  leading,
+  trailing,
 }: TableFiltersProps<TData>) {
-  const [openMenu, setOpenMenu] = useState<'filter' | 'sort' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'filter' | 'sort' | 'group' | null>(
+    null,
+  );
   const barRef = useRef<HTMLDivElement>(null);
 
   const currentFilters = useRef(filters);
@@ -216,6 +241,8 @@ export function TableFilters<TData extends object>({
   const hasSorting = sortingEnabled && sorting.length > 0;
   const showSorting =
     hasSorting || (sortingEnabled && sortColumnOptions.length > 0);
+  const groupingEnabled = !!onGroupingChange && groupOptions.length > 0;
+  const hasGrouping = groupingEnabled && grouping !== null;
 
   useEffect(() => {
     const bar = barRef.current;
@@ -228,7 +255,8 @@ export function TableFilters<TData extends object>({
     if (
       filters.length +
         customFilters.length +
-        (showSorting ? sorting.length : 0) ===
+        (showSorting ? sorting.length : 0) +
+        (hasGrouping ? 1 : 0) ===
       0
     ) {
       rows.removeAttribute('data-wrapped');
@@ -240,10 +268,11 @@ export function TableFilters<TData extends object>({
     );
 
     const publish = () => {
-      const wrapped =
-        sections.length === 2 &&
-        sections[1].getBoundingClientRect().top >=
-          sections[0].getBoundingClientRect().bottom;
+      const first = sections[0]?.getBoundingClientRect().bottom ?? 0;
+      const wrapped = sections.some(
+        (section, index) =>
+          index > 0 && section.getBoundingClientRect().top >= first,
+      );
       rows.toggleAttribute('data-wrapped', wrapped);
       groups.forEach(markOverflow);
     };
@@ -266,7 +295,13 @@ export function TableFilters<TData extends object>({
       observer.disconnect();
       groups.forEach((group) => group.removeEventListener('scroll', onScroll));
     };
-  }, [filters.length, customFilters.length, sorting.length, showSorting]);
+  }, [
+    filters.length,
+    customFilters.length,
+    sorting.length,
+    showSorting,
+    hasGrouping,
+  ]);
 
   const filterMenuItems = (
     <>
@@ -378,9 +413,47 @@ export function TableFilters<TData extends object>({
     </Menu>
   );
 
+  const groupAddMenu = (
+    <Menu
+      opened={openMenu === 'group'}
+      onChange={(opened) => setOpenMenu(opened ? 'group' : null)}
+      position="bottom-start"
+      offset={4}
+    >
+      <Menu.Target>
+        <Button
+          variant="subtle"
+          color="gray"
+          c="var(--mantine-color-text)"
+          fw={400}
+          size="xs"
+          leftSection={<IconPlus size={16} stroke={2} />}
+        >
+          Group
+        </Button>
+      </Menu.Target>
+      <Menu.Dropdown>
+        <Menu.Label>Group by</Menu.Label>
+        {groupOptions.map((option) => (
+          <Menu.Item
+            key={option.value}
+            onClick={() => {
+              onGroupingChange?.(option.value);
+              closeMenus();
+            }}
+          >
+            <Text size="xs">{option.label}</Text>
+          </Menu.Item>
+        ))}
+      </Menu.Dropdown>
+    </Menu>
+  );
+
   return (
     <Box ref={barRef} className={classNames.filterBar}>
       <Box className={classNames.toolbarRows}>
+        {leading && <Box className={classNames.toolbarLeading}>{leading}</Box>}
+        {leading && <Box className={classNames.toolbarDivider} aria-hidden />}
         <Group
           gap="xs"
           wrap="nowrap"
@@ -475,6 +548,36 @@ export function TableFilters<TData extends object>({
             )}
           </ActionIcon.Group>
         </Group>
+        {groupingEnabled && (
+          <Box className={classNames.toolbarDivider} aria-hidden />
+        )}
+        {groupingEnabled && (
+          <Group
+            gap="xs"
+            wrap="nowrap"
+            className={classNames.toolbarGroup}
+            data-kind="group"
+            aria-label="Grouping"
+            role="group"
+          >
+            <Box
+              className={classNames.toolbarGroupIcon}
+              data-active={hasGrouping || undefined}
+              aria-hidden
+            >
+              <IconListTree size={14} stroke={1.5} />
+            </Box>
+            {hasGrouping && grouping !== null ? (
+              <GroupRow
+                grouping={grouping}
+                options={groupOptions}
+                onChange={(value) => onGroupingChange?.(value)}
+              />
+            ) : (
+              groupAddMenu
+            )}
+          </Group>
+        )}
         {showSorting && (
           <Box className={classNames.toolbarDivider} aria-hidden />
         )}
@@ -526,6 +629,9 @@ export function TableFilters<TData extends object>({
               )}
             </ActionIcon.Group>
           </Group>
+        )}
+        {trailing && (
+          <Box className={classNames.toolbarTrailing}>{trailing}</Box>
         )}
       </Box>
     </Box>

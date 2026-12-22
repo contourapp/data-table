@@ -31,7 +31,7 @@ import { ExpandAllButton } from './components/ExpandAllButton.js';
 import { ExpandButton } from './components/ExpandButton.js';
 import { FetchMoreProgress } from './components/LoadingOverlay.js';
 import { SelectCheckbox } from './components/SelectCheckbox.js';
-import { SortIndicator } from './components/SortIndicator.js';
+import { SortIndicator, visibleSorting } from './components/SortIndicator.js';
 import { useDataTableConfig } from './config.js';
 import { DEFAULT_MAX_FILTERS, DEFAULT_MAX_SORTS } from './constants.js';
 import { DataTableSkeleton } from './DataTableSkeleton.js';
@@ -720,7 +720,8 @@ function DataTable<TData extends object>({
                   source={table.atoms.sorting}
                   selector={(value) => value}
                 >
-                  {(currentSorting) => {
+                  {(allSorting) => {
+                    const currentSorting = visibleSorting(table, allSorting);
                     const sortIndex = currentSorting.findIndex(
                       (sort) => sort.id === header.column.id,
                     );

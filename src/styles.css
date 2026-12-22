@@ -337,8 +337,22 @@
   background-color: var(--mantine-color-default-border);
 }
 
+/* Kept in the flow: removing it could let the row fit again and flip back. */
 .cdt-toolbar-rows[data-wrapped] .cdt-toolbar-divider {
-  display: none;
+  visibility: hidden;
+}
+
+/* The host's own controls share the row: leading ones first, trailing ones at the end. */
+.cdt-toolbar-leading,
+.cdt-toolbar-trailing {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-xs);
+  flex: 0 0 auto;
+}
+
+.cdt-toolbar-trailing {
+  margin-left: auto;
 }
 
 .cdt-filter-connector {

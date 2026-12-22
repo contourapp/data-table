@@ -25,6 +25,8 @@ export const classNames = {
   toolbarGroup: 'cdt-toolbar-group',
   toolbarGroupIcon: 'cdt-toolbar-group-icon',
   toolbarDivider: 'cdt-toolbar-divider',
+  toolbarLeading: 'cdt-toolbar-leading',
+  toolbarTrailing: 'cdt-toolbar-trailing',
   filterConnector: 'cdt-filter-connector',
   filterConnectorMenu: 'cdt-filter-connector-menu',
 } as const;

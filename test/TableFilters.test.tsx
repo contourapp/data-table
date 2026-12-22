@@ -240,3 +240,65 @@ const renderWithSorting = (
   onSortingChange: (next: SortingState) => void,
   filters: TableFilter[] = [],
 ) => renderFilters(filters, vi.fn(), { sorting, onSortingChange });
+
+describe('TableFilters grouping and slots', () => {
+  const options = [
+    { value: 'region', label: 'Region' },
+    { value: 'role', label: 'Role' },
+  ];
+
+  it('offers a Group button when grouping is wired up, and reports the pick', async () => {
+    const onGroupingChange = vi.fn<(grouping: string | null) => void>();
+    renderFilters([], vi.fn(), { groupOptions: options, onGroupingChange });
+    await openMenu('Group');
+    clickMenuItem('Region');
+    expect(onGroupingChange).toHaveBeenCalledWith('region');
+  });
+
+  it('hides the Group button without a handler or options', () => {
+    renderFilters([], vi.fn(), { groupOptions: options });
+    expect(
+      screen.queryByRole('button', { name: 'Group' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('puts the grouping ahead of the sorts', () => {
+    renderFilters([], vi.fn(), {
+      groupOptions: options,
+      grouping: 'region',
+      onGroupingChange: vi.fn(),
+      sorting: [{ id: 'name', desc: false }],
+      onSortingChange: vi.fn(),
+    });
+    const grouping = screen.getByRole('group', { name: 'Grouping' });
+    const sorting = screen.getByRole('group', { name: 'Sorting' });
+    expect(
+      grouping.compareDocumentPosition(sorting) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('shows the grouping as a chip and clears it from its own action', () => {
+    const onGroupingChange = vi.fn<(grouping: string | null) => void>();
+    renderFilters([], vi.fn(), {
+      groupOptions: options,
+      grouping: 'region',
+      onGroupingChange,
+    });
+    expect(screen.getByRole('group', { name: 'Grouping' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Group by' })).toHaveValue(
+      'Region',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Clear grouping' }));
+    expect(onGroupingChange).toHaveBeenCalledWith(null);
+  });
+
+  it('renders the host’s leading and trailing controls in the bar', () => {
+    renderFilters([], vi.fn(), {
+      leading: <button type="button">Views</button>,
+      trailing: <input aria-label="Search" />,
+    });
+    expect(screen.getByRole('button', { name: 'Views' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Search' })).toBeInTheDocument();
+  });
+});
