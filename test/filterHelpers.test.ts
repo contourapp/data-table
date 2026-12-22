@@ -1,25 +1,30 @@
-import dayjs from 'dayjs';
 import { describe, expect, it } from 'vitest';
 
-import type { DataTableColumnDef, TableFilter } from '../src/index.js';
+import type { DataTableColumnDef } from '../src/index.js';
 import {
-  convertTableFiltersToGraphQL,
+  createFilterPredicate,
+  matchesFilter,
+  isActiveFilter,
+  getColumnType,
+  getFilterableColumns,
+  type TableFilter,
   generateFilterId,
   getColumnField,
   getDefaultOperatorForColumn,
   getDefaultOperatorForType,
   getOperatorsForColumn,
   getOperatorsForType,
-  inferFieldName,
 } from '../src/index.js';
 
 describe('getOperatorsForType', () => {
-  it('returns 4 operators for text', () => {
+  it('returns text comparisons and empty checks', () => {
     const ops = getOperatorsForType('text');
-    expect(ops).toHaveLength(4);
+    expect(ops).toHaveLength(6);
     expect(ops.map((o) => o.value)).toEqual([
       'contains',
       'notContains',
+      'equals',
+      'notEquals',
       'isEmpty',
       'isNotEmpty',
     ]);
@@ -34,10 +39,13 @@ describe('getOperatorsForType', () => {
     expect(operatorValues).toContain('isEmpty');
   });
 
-  it('returns 2 operators for date', () => {
+  it('returns comparisons and equality for dates', () => {
     const ops = getOperatorsForType('date');
-    expect(ops).toHaveLength(2);
-    expect(ops.map((o) => o.value)).toEqual(['dateBefore', 'dateAfter']);
+    expect(ops.map((o) => o.value)).toEqual([
+      'dateBefore',
+      'dateAfter',
+      'dateEquals',
+    ]);
   });
 
   it('returns 1 operator for boolean', () => {
@@ -87,319 +95,6 @@ describe('generateFilterId', () => {
   });
 });
 
-function makeFilter(overrides: Partial<TableFilter>): TableFilter {
-  return {
-    id: 'f-1',
-    columnId: 'name',
-    operator: 'contains',
-    value: 'test',
-    columnType: 'text',
-    ...overrides,
-  };
-}
-
-describe('convertTableFiltersToGraphQL', () => {
-  describe('text operators', () => {
-    it('maps contains to ilike', () => {
-      const result = convertTableFiltersToGraphQL([
-        makeFilter({ operator: 'contains', value: 'hello' }),
-      ]);
-      expect(result).toHaveLength(1);
-      expect(result[0]).toEqual(
-        expect.objectContaining({ name: { ilike: 'hello' } }),
-      );
-    });
-
-    it('maps notContains to notIlike', () => {
-      const result = convertTableFiltersToGraphQL([
-        makeFilter({ operator: 'notContains', value: 'hello' }),
-      ]);
-      expect(result[0]).toEqual(
-        expect.objectContaining({ name: { notIlike: 'hello' } }),
-      );
-    });
-  });
-
-  describe('equality operators', () => {
-    it('maps equals to eq', () => {
-      const result = convertTableFiltersToGraphQL([
-        makeFilter({ operator: 'equals', value: 'exact' }),
-      ]);
-      expect(result[0]).toEqual(
-        expect.objectContaining({ name: { eq: 'exact' } }),
-      );
-    });
-
-    it('maps notEquals to ne', () => {
-      const result = convertTableFiltersToGraphQL([
-        makeFilter({ operator: 'notEquals', value: 'excluded' }),
-      ]);
-      expect(result[0]).toEqual(
-        expect.objectContaining({ name: { ne: 'excluded' } }),
-      );
-    });
-  });
-
-  describe('numeric operators', () => {
-    it('maps greaterThan to gt with number transform', () => {
-      const result = convertTableFiltersToGraphQL([
-        makeFilter({
-          columnId: 'amount',
-          operator: 'greaterThan',
-          value: '100',
-          columnType: 'number',
-        }),
-      ]);
-      expect(result[0]).toEqual(
-        expect.objectContaining({ amount: { gt: 100 } }),
-      );
-    });
-
-    it('maps lessThan to lt', () => {
-      const result = convertTableFiltersToGraphQL([
-        makeFilter({
-          columnId: 'amount',
-          operator: 'lessThan',
-          value: '50',
-          columnType: 'number',
-        }),
-      ]);
-      expect(result[0]).toEqual(
-        expect.objectContaining({ amount: { lt: 50 } }),
-      );
-    });
-
-    it('maps greaterThanOrEqual to gte', () => {
-      const result = convertTableFiltersToGraphQL([
-        makeFilter({
-          columnId: 'amount',
-          operator: 'greaterThanOrEqual',
-          value: '100',
-          columnType: 'number',
-        }),
-      ]);
-      expect(result[0]).toEqual(
-        expect.objectContaining({ amount: { gte: 100 } }),
-      );
-    });
-
-    it('maps lessThanOrEqual to lte', () => {
-      const result = convertTableFiltersToGraphQL([
-        makeFilter({
-          columnId: 'amount',
-          operator: 'lessThanOrEqual',
-          value: '100',
-          columnType: 'number',
-        }),
-      ]);
-      expect(result[0]).toEqual(
-        expect.objectContaining({ amount: { lte: 100 } }),
-      );
-    });
-  });
-
-  describe('null operators', () => {
-    it('maps isEmpty to null: true', () => {
-      const result = convertTableFiltersToGraphQL([
-        makeFilter({ operator: 'isEmpty', value: '' }),
-      ]);
-      expect(result[0]).toEqual(
-        expect.objectContaining({ name: { null: true } }),
-      );
-    });
-
-    it('maps isNotEmpty to null: false', () => {
-      const result = convertTableFiltersToGraphQL([
-        makeFilter({ operator: 'isNotEmpty', value: '' }),
-      ]);
-      expect(result[0]).toEqual(
-        expect.objectContaining({ name: { null: false } }),
-      );
-    });
-  });
-
-  describe('date operators', () => {
-    it('maps dateBefore to lt with dayjs value', () => {
-      const result = convertTableFiltersToGraphQL([
-        makeFilter({
-          columnId: 'createdAt',
-          operator: 'dateBefore',
-          value: '2024-03-15',
-          columnType: 'date',
-        }),
-      ]);
-      const filterObj = result[0];
-      expect(filterObj.createdAt).toBeDefined();
-      expect(filterObj.createdAt.lt).toBeDefined();
-      expect(dayjs.isDayjs(filterObj.createdAt.lt)).toBe(true);
-    });
-
-    it('maps dateAfter to gt', () => {
-      const result = convertTableFiltersToGraphQL([
-        makeFilter({
-          columnId: 'createdAt',
-          operator: 'dateAfter',
-          value: '2024-03-15',
-          columnType: 'date',
-        }),
-      ]);
-      const filterObj = result[0];
-      expect(filterObj.createdAt.gt).toBeDefined();
-    });
-  });
-
-  describe('boolean transform', () => {
-    it('converts "true" string to boolean true', () => {
-      const result = convertTableFiltersToGraphQL([
-        makeFilter({
-          columnId: 'active',
-          operator: 'equals',
-          value: 'true',
-          columnType: 'boolean',
-        }),
-      ]);
-      expect(result[0]).toEqual(
-        expect.objectContaining({ active: { eq: true } }),
-      );
-    });
-
-    it('converts "false" string to boolean false', () => {
-      const result = convertTableFiltersToGraphQL([
-        makeFilter({
-          columnId: 'active',
-          operator: 'equals',
-          value: 'false',
-          columnType: 'boolean',
-        }),
-      ]);
-      expect(result[0]).toEqual(
-        expect.objectContaining({ active: { eq: false } }),
-      );
-    });
-  });
-
-  describe('field resolution', () => {
-    it('sends the filter to its explicit field when one is set', () => {
-      const result = convertTableFiltersToGraphQL([
-        makeFilter({
-          columnId: 'dimension_value_name',
-          field: 'name',
-          operator: 'equals',
-          value: 'Ada',
-        }),
-      ]);
-      expect(result[0]).toEqual(
-        expect.objectContaining({ name: { eq: 'Ada' } }),
-      );
-    });
-
-    it('infers a dot-notation id ending in "id" as "<parent>Id"', () => {
-      const result = convertTableFiltersToGraphQL([
-        makeFilter({
-          columnId: 'packageTemplate.id',
-          operator: 'equals',
-          value: 'tmpl-1',
-        }),
-      ]);
-      expect(result[0]).toEqual(
-        expect.objectContaining({ packageTemplateId: { eq: 'tmpl-1' } }),
-      );
-    });
-
-    it('infers a dot-notation id as its last segment', () => {
-      const result = convertTableFiltersToGraphQL([
-        makeFilter({
-          columnId: 'counterparty.name',
-          operator: 'contains',
-          value: 'acme',
-        }),
-      ]);
-      expect(result[0]).toEqual(
-        expect.objectContaining({ name: { ilike: 'acme' } }),
-      );
-    });
-  });
-
-  describe('multiple filters', () => {
-    it('converts multiple filters to array of GraphQL objects', () => {
-      const result = convertTableFiltersToGraphQL([
-        makeFilter({
-          columnId: 'name',
-          operator: 'contains',
-          value: 'test',
-        }),
-        makeFilter({
-          columnId: 'amount',
-          operator: 'greaterThan',
-          value: '100',
-          columnType: 'number',
-        }),
-      ]);
-      expect(result).toHaveLength(2);
-    });
-  });
-});
-
-describe('filters with no value chosen yet', () => {
-  it('skips a text filter whose value is still empty', () => {
-    expect(
-      convertTableFiltersToGraphQL([
-        { id: '1', columnId: 'slug', operator: 'contains', value: '' },
-      ]),
-    ).toEqual([]);
-  });
-
-  it('skips a boolean filter before a value is picked, rather than sending false', () => {
-    expect(
-      convertTableFiltersToGraphQL([
-        {
-          id: '1',
-          columnId: 'active',
-          operator: 'equals',
-          value: '',
-          columnType: 'boolean',
-        },
-      ]),
-    ).toEqual([]);
-  });
-
-  it('skips a select filter before a value is picked, rather than sending an empty string', () => {
-    expect(
-      convertTableFiltersToGraphQL([
-        {
-          id: '1',
-          columnId: 'listenerType',
-          operator: 'equals',
-          value: '',
-          columnType: 'select',
-        },
-      ]),
-    ).toEqual([]);
-  });
-
-  it('still sends isEmpty, which needs no value', () => {
-    expect(
-      convertTableFiltersToGraphQL([
-        { id: '1', columnId: 'name', operator: 'isEmpty', value: '' },
-      ]),
-    ).toEqual([{ name: { null: true }, and: undefined, or: undefined }]);
-  });
-
-  it('keeps a boolean filter once false is explicitly chosen', () => {
-    expect(
-      convertTableFiltersToGraphQL([
-        {
-          id: '1',
-          columnId: 'active',
-          operator: 'equals',
-          value: 'false',
-          columnType: 'boolean',
-        },
-      ]),
-    ).toEqual([{ active: { eq: false }, and: undefined, or: undefined }]);
-  });
-});
-
 describe('getOperatorsForColumn', () => {
   it('returns the type default when the column narrows nothing', () => {
     expect(getOperatorsForColumn(undefined, 'text')).toEqual(
@@ -408,9 +103,10 @@ describe('getOperatorsForColumn', () => {
   });
 
   it('narrows to the column allowlist', () => {
-    const column = {
+    const column: DataTableColumnDef<object> = {
+      id: 'name',
       meta: { filterOperators: ['contains', 'notContains'] },
-    } as Parameters<typeof getOperatorsForColumn>[0];
+    };
     expect(getOperatorsForColumn(column, 'text').map((o) => o.value)).toEqual([
       'contains',
       'notContains',
@@ -420,37 +116,23 @@ describe('getOperatorsForColumn', () => {
 
 describe('getDefaultOperatorForColumn', () => {
   it('keeps the type default when it is allowed', () => {
-    const column = {
+    const column: DataTableColumnDef<object> = {
+      id: 'name',
       meta: { filterOperators: ['contains', 'notContains'] },
-    } as Parameters<typeof getDefaultOperatorForColumn>[0];
+    };
     expect(getDefaultOperatorForColumn(column, 'text')).toBe('contains');
   });
 
   it('falls back to the first allowed operator when the default is excluded', () => {
-    const column = {
+    const column: DataTableColumnDef<object> = {
+      id: 'name',
       meta: { filterOperators: ['notContains'] },
-    } as Parameters<typeof getDefaultOperatorForColumn>[0];
+    };
     expect(getDefaultOperatorForColumn(column, 'text')).toBe('notContains');
   });
 });
 
-describe('inferFieldName', () => {
-  it('leaves a plain id untouched', () => {
-    expect(inferFieldName('createdAt')).toBe('createdAt');
-  });
-
-  it('folds a trailing "id" segment into its parent', () => {
-    expect(inferFieldName('counterparty.id')).toBe('counterpartyId');
-  });
-
-  it('takes the last segment of any other dotted id', () => {
-    expect(inferFieldName('counterparty.account.name')).toBe('name');
-  });
-});
-
 describe('getColumnField', () => {
-  const column = <T extends object>(def: DataTableColumnDef<T>) => def;
-
   it('prefers an explicit meta.field', () => {
     expect(
       getColumnField(
@@ -461,11 +143,111 @@ describe('getColumnField', () => {
 
   it('falls back to inference from the accessor key', () => {
     expect(getColumnField(column({ accessorKey: 'counterparty.id' }))).toBe(
-      'counterpartyId',
+      'counterparty.id',
     );
   });
 
   it('returns undefined for a column with no id at all', () => {
     expect(getColumnField(column({ header: 'Actions' }))).toBeUndefined();
+  });
+});
+
+const column = <T extends object>(def: DataTableColumnDef<T>) => def;
+
+describe('prepared row filtering', () => {
+  const filter: TableFilter = {
+    id: 'f',
+    columnId: 'value',
+    operator: 'contains',
+    value: 'Ada',
+    columnType: 'text',
+  };
+  it('supports reusable AND and OR predicates with incomplete filters', () => {
+    const rows = ['Ada', 'Bob', 'Eve', null];
+    const filters: TableFilter[] = [
+      filter,
+      { ...filter, id: '2', operator: 'equals', value: 'Bob' },
+      { ...filter, id: '3', value: '' },
+    ];
+    expect(
+      rows.filter(
+        createFilterPredicate({ connector: 'or', filters }, (row) => row),
+      ),
+    ).toEqual(['Ada', 'Bob']);
+    expect(
+      rows.filter(
+        createFilterPredicate({ connector: 'and', filters }, (row) => row),
+      ),
+    ).toEqual([]);
+    expect(
+      rows.filter(
+        createFilterPredicate<string | null>(
+          { connector: 'or', filters: [{ ...filter, value: '' }] },
+          (row) => row,
+        ),
+      ),
+    ).toEqual(rows);
+  });
+  it.each(['in', 'notIn'] as const)(
+    'prepares multi-select %s membership',
+    (operator) => {
+      const matches = createFilterPredicate<string>(
+        {
+          connector: 'and',
+          filters: [
+            {
+              ...filter,
+              columnType: 'multi-select',
+              operator,
+              value: '["Ada","Bob"]',
+            },
+          ],
+        },
+        (row) => row,
+      );
+      expect(['Ada', 'Eve', 'Bob'].filter(matches)).toEqual(
+        operator === 'in' ? ['Ada', 'Bob'] : ['Eve'],
+      );
+    },
+  );
+  it('preserves milliseconds when comparing Date values', () => {
+    const after = {
+      ...filter,
+      columnType: 'date' as const,
+      operator: 'dateAfter' as const,
+      value: '2026-10-01T00:00:00.100Z',
+    };
+    expect(matchesFilter(new Date('2026-10-01T00:00:00.101Z'), after)).toBe(
+      true,
+    );
+    expect(matchesFilter(new Date('2026-10-01T00:00:00.099Z'), after)).toBe(
+      false,
+    );
+  });
+  it('rejects ranges with extra separators', () => {
+    expect(
+      isActiveFilter({
+        ...filter,
+        columnType: 'date-range',
+        operator: 'dateRange',
+        value: '2026-10-01|2026-10-31|extra',
+      }),
+    ).toBe(false);
+  });
+  it('honors explicit text variants and excludes incompatible operator allowlists', () => {
+    expect(
+      getColumnType({
+        accessorKey: 'value',
+        meta: { type: 'number', filterVariant: 'text' },
+      }),
+    ).toBe('text');
+    expect(
+      getFilterableColumns([
+        {
+          accessorKey: 'value',
+          meta: { type: 'number', filterOperators: ['contains'] },
+        },
+      ]),
+    ).toEqual([]);
   });
 });

@@ -3,11 +3,7 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 
 export interface DataTableConfig {
-  /**
-   * Navigates to a row's detail page when a `DataTable` with `baseHref` is
-   * clicked. Wire this to your router so navigation stays client-side — in
-   * Next.js, `useRouter().push`. The default triggers a full page load.
-   */
+  /** Routes row links; defaults to full-page navigation. */
   navigate: (href: string) => void;
 }
 
@@ -23,10 +19,7 @@ export interface DataTableConfigProviderProps extends Partial<DataTableConfig> {
   children: ReactNode;
 }
 
-/**
- * Supplies host-application wiring to every `DataTable` beneath it. Optional:
- * without it, tables fall back to full page navigation.
- */
+/** Optional host navigation shared by descendant tables. */
 export function DataTableConfigProvider({
   navigate = defaultNavigate,
   children,

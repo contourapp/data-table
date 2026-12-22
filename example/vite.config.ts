@@ -1,12 +1,17 @@
-import react from '@vitejs/plugin-react';
+import babel from '@rolldown/plugin-babel';
+import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    babel({
+      presets: [reactCompilerPreset({ target: '19' })],
+      exclude: [/node_modules/, /\/dist\//],
+    }),
+  ],
   resolve: {
-    // The package is linked from the parent directory, which carries its own
-    // dev copies of every peer dependency. Without deduping, the app and the
-    // library each get their own React and Mantine context and nothing works.
+    // Linked packages must share React and provider contexts.
     dedupe: [
       'react',
       'react-dom',

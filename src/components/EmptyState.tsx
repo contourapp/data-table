@@ -1,28 +1,40 @@
 'use client';
 
-import { Alert, Box, Center } from '@mantine/core';
+import { Center, Stack, Text, ThemeIcon } from '@mantine/core';
+import { IconTableOff } from '@tabler/icons-react';
 
-interface EmptyStateProps {
+export type EmptyStateProps = {
   dataType: string;
   emptyText?: string;
   height: string;
-}
+};
 
 export function EmptyState({ dataType, emptyText, height }: EmptyStateProps) {
   return (
-    <Box
-      style={{
-        height,
-        alignContent: 'center',
-        width: 'auto',
-      }}
-      onClick={(e) => e.stopPropagation()}
+    <Center
+      className="cdt-empty-state"
+      style={{ height }}
+      onClick={(event) => event.stopPropagation()}
     >
-      <Center>
-        <Alert title={`No ${dataType} to display`} variant="default">
-          {emptyText}
-        </Alert>
-      </Center>
-    </Box>
+      <Stack align="center" gap="sm" maw={360} p="lg" role="status">
+        <ThemeIcon
+          size={48}
+          radius="xl"
+          variant="light"
+          color="gray"
+          aria-hidden
+        >
+          <IconTableOff size={24} stroke={1.5} />
+        </ThemeIcon>
+        <Stack gap={4} align="center">
+          <Text size="sm" fw={600} ta="center">
+            No {dataType} to display
+          </Text>
+          <Text size="sm" c="dimmed" ta="center">
+            {emptyText ?? `There are no ${dataType} to show yet.`}
+          </Text>
+        </Stack>
+      </Stack>
+    </Center>
   );
 }

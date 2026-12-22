@@ -53,17 +53,22 @@ const chipFor = (element: HTMLElement) => {
 
 /** The press that arms the drag, then the gesture itself. */
 const dragOnto = (from: HTMLElement, to: HTMLElement) => {
-  const dataTransfer = { setData: vi.fn(), effectAllowed: '', dropEffect: '' };
+  const dataTransfer = {
+    types: [] as string[],
+    setData(type: string) {
+      this.types.push(type);
+    },
+    effectAllowed: '',
+    dropEffect: '',
+  };
   fireEvent.mouseDown(from);
   fireEvent.dragStart(from, { dataTransfer });
   fireEvent.dragOver(to, { dataTransfer });
+  fireEvent.drop(to, { dataTransfer });
   fireEvent.dragEnd(from);
 };
 
 describe('reordering sort chips', () => {
-  const sortChips = () =>
-    screen.getAllByRole('combobox', { name: 'Sort column' }).map(chipFor);
-
   it('drags a sort past the one in front of it', () => {
     const onSortingChange = vi.fn();
     renderBar({ sorting, onSortingChange });
@@ -106,7 +111,14 @@ describe('reordering sort chips', () => {
     renderBar({ sorting, onSortingChange: vi.fn() });
 
     const chips = sortChips();
-    const dataTransfer = { setData: vi.fn(), effectAllowed: '', dropEffect: '' };
+    const dataTransfer = {
+      types: [] as string[],
+      setData(type: string) {
+        this.types.push(type);
+      },
+      effectAllowed: '',
+      dropEffect: '',
+    };
     fireEvent.mouseDown(chips[0]);
     fireEvent.dragStart(chips[0], { dataTransfer });
     fireEvent.dragOver(chips[2], { dataTransfer });
@@ -158,9 +170,6 @@ describe('reordering sort chips', () => {
 });
 
 describe('reordering filter chips', () => {
-  const filterChips = () =>
-    screen.getAllByRole('combobox', { name: 'Filter column' }).map(chipFor);
-
   it('drags a filter past its neighbour', () => {
     const onFiltersChange = vi.fn();
     renderBar({ filters, onFiltersChange });
@@ -208,3 +217,9 @@ describe('reordering filter chips', () => {
     expect(filterChips()[0]).not.toHaveAttribute('data-draggable');
   });
 });
+
+const sortChips = () =>
+  screen.getAllByRole('combobox', { name: 'Sort column' }).map(chipFor);
+
+const filterChips = () =>
+  screen.getAllByRole('combobox', { name: 'Filter column' }).map(chipFor);

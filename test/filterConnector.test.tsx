@@ -3,8 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   TableFilters,
-  deriveFilterConnectorFromSearchParams,
-  setSearchParamsFromFilterConnector,
   useTableFilters,
   type DataTableColumnDef,
   type TableFilter,
@@ -32,29 +30,6 @@ const filterOn = (columnId: string, value: string): TableFilter => ({
 const twoFilters = [filterOn('name', 'ada'), filterOn('status', 'open')];
 
 describe('filter connector in the toolbar', () => {
-  const renderBar = (
-    filters: TableFilter[],
-    props: Partial<Parameters<typeof TableFilters<Row>>[0]> = {},
-  ) =>
-    renderWithMantine(
-      <TableFilters
-        columns={columns}
-        filters={filters}
-        onFiltersChange={vi.fn()}
-        {...props}
-      />,
-    );
-
-  const connectors = () =>
-    screen.queryAllByRole('combobox', { name: 'Join filters with' });
-
-  const choose = async (connector: HTMLElement, label: string) => {
-    fireEvent.click(connector);
-    const option = (await screen.findAllByRole('option', { name: label })).at(-1);
-    if (!option) throw new Error(`no option ${label}`);
-    fireEvent.click(option);
-  };
-
   it('joins two filters with a connector', () => {
     renderBar(twoFilters, { connector: 'and', onConnectorChange: vi.fn() });
 
@@ -107,115 +82,62 @@ describe('filter connector in the toolbar', () => {
     expect(onConnectorChange).toHaveBeenCalledWith('and');
   });
 
-  it('resets the connector when everything is cleared', () => {
+  it('resets the connector when filters are cleared', () => {
     const onConnectorChange = vi.fn();
     renderBar(twoFilters, { connector: 'or', onConnectorChange });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
 
     expect(onConnectorChange).toHaveBeenCalledWith('and');
   });
 });
 
-describe('connector search param', () => {
-  it('omits the default rather than writing it out', () => {
-    const params = new URLSearchParams();
-    setSearchParamsFromFilterConnector('and', params);
-
-    expect(params.has('tableFiltersConnector')).toBe(false);
-  });
-
-  it('round-trips or', () => {
-    const params = new URLSearchParams();
-    setSearchParamsFromFilterConnector('or', params);
-
-    expect(
-      deriveFilterConnectorFromSearchParams({
-        tableFiltersConnector: params.get('tableFiltersConnector') ?? undefined,
-      }),
-    ).toBe('or');
-  });
-
-  it('clears a stale or when switching back', () => {
-    const params = new URLSearchParams();
-    setSearchParamsFromFilterConnector('or', params);
-    setSearchParamsFromFilterConnector('and', params);
-
-    expect(params.has('tableFiltersConnector')).toBe(false);
-  });
-
-  it('falls back to and on a value it does not recognise', () => {
-    expect(
-      deriveFilterConnectorFromSearchParams({ tableFiltersConnector: 'xor' }),
-    ).toBe('and');
-  });
-});
-
 describe('useTableFilters connector', () => {
-  const searchParams = {
-    tableFilters: JSON.stringify(twoFilters),
-  };
-
-  it('ands filters by default', () => {
-    const { result } = renderHook(() => useTableFilters(searchParams));
-
-    expect(result.current.filter).toEqual({
-      and: [
-        { name: { ilike: 'ada' }, and: undefined, or: undefined },
-        { status: { ilike: 'open' }, and: undefined, or: undefined },
-      ],
+  it('returns a neutral group with the selected connector', () => {
+    const { result } = renderHook(() => useTableFilters({ columns }));
+    act(() => result.current.setFilters(twoFilters));
+    expect(result.current.filterGroup).toEqual({
+      connector: 'and',
+      filters: twoFilters,
+    });
+    act(() => result.current.setConnector('or'));
+    expect(result.current.filterGroup).toEqual({
+      connector: 'or',
+      filters: twoFilters,
     });
   });
-
-  it('wraps the user’s filters in or when asked', () => {
-    const { result } = renderHook(() => useTableFilters(searchParams));
-
-    act(() => result.current.setFilterConnector('or'));
-
-    expect(result.current.filter).toEqual({
-      and: [
-        {
-          or: [
-            { name: { ilike: 'ada' }, and: undefined, or: undefined },
-            { status: { ilike: 'open' }, and: undefined, or: undefined },
-          ],
-        },
-      ],
+  it('omits incomplete conditions from the active group', () => {
+    const { result } = renderHook(() => useTableFilters({ columns }));
+    act(() => {
+      result.current.setFilters([filterOn('name', '')]);
+      result.current.setConnector('or');
     });
-  });
-
-  it('keeps base filters ANDed, so or widens nothing it should not', () => {
-    const baseFilters = [{ organizationId: { eq: 'org-1' } }];
-    const { result } = renderHook(() =>
-      useTableFilters(searchParams, baseFilters),
-    );
-
-    act(() => result.current.setFilterConnector('or'));
-
-    const filter = result.current.filter;
-    expect(filter?.and[0]).toEqual({ organizationId: { eq: 'org-1' } });
-    expect(filter?.and).toHaveLength(2);
-    expect(filter?.and[1]).toHaveProperty('or');
-  });
-
-  it('leaves a lone filter unwrapped, where or means nothing', () => {
-    const { result } = renderHook(() =>
-      useTableFilters({ tableFilters: JSON.stringify([filterOn('name', 'ada')]) }),
-    );
-
-    act(() => result.current.setFilterConnector('or'));
-
-    expect(result.current.filter).toEqual({
-      and: [{ name: { ilike: 'ada' }, and: undefined, or: undefined }],
+    expect(result.current.filterGroup).toEqual({
+      connector: 'or',
+      filters: [],
     });
-  });
-
-  it('reads the connector off the url', () => {
-    const { result } = renderHook(() =>
-      useTableFilters({ ...searchParams, tableFiltersConnector: 'or' }),
-    );
-
-    expect(result.current.filterConnector).toBe('or');
-    expect(result.current.filter?.and[0]).toHaveProperty('or');
   });
 });
+
+const renderBar = (
+  filters: TableFilter[],
+  props: Partial<Parameters<typeof TableFilters<Row>>[0]> = {},
+) =>
+  renderWithMantine(
+    <TableFilters
+      columns={columns}
+      filters={filters}
+      onFiltersChange={vi.fn()}
+      {...props}
+    />,
+  );
+
+const connectors = () =>
+  screen.queryAllByRole('combobox', { name: 'Join filters with' });
+
+const choose = async (connector: HTMLElement, label: string) => {
+  fireEvent.click(connector);
+  const option = (await screen.findAllByRole('option', { name: label })).at(-1);
+  if (!option) throw new Error(`no option ${label}`);
+  fireEvent.click(option);
+};

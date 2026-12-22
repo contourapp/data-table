@@ -1,102 +1,76 @@
 'use client';
 
-import { Box, Skeleton } from '@mantine/core';
+import { Skeleton } from '@mantine/core';
 
 import { classNames as styles } from './classNames.js';
 
-interface DataTableSkeletonProps {
-  /** Number of columns to render */
+export interface DataTableSkeletonProps {
   columns?: number;
-  /** Number of skeleton rows */
   rows?: number;
-  /** Rows only, aligned to the host table's grid — for rendering inside a
-   * DataTable that already shows its own header. */
+  /** Aligns body-only placeholders to an existing header. */
   bodyTemplateColumns?: string;
 }
 
-/**
- * Standalone loading skeleton that mimics a DataTable.
- * Use as a Suspense fallback so the table area shows a skeleton
- * while data is being fetched.
- */
+/** Loading placeholder; pass bodyTemplateColumns to omit its header. */
 export function DataTableSkeleton({
   columns = 4,
   rows = 10,
   bodyTemplateColumns,
 }: DataTableSkeletonProps) {
+  const columnIds = Array.from({ length: columns }, (_, index) => index);
+  const rowIds = Array.from({ length: rows }, (_, index) => index);
   const gridTemplateColumns =
-    bodyTemplateColumns ??
-    Array.from({ length: columns })
-      .map(() => '1fr')
-      .join(' ');
+    bodyTemplateColumns ?? columnIds.map(() => '1fr').join(' ');
+  const body = rowIds.map((rowId) => (
+    <div
+      key={rowId}
+      role="row"
+      className={styles.bodyRow}
+      style={{ gridTemplateColumns }}
+    >
+      {columnIds.map((columnId) => (
+        <div key={columnId} role="cell" className={styles.bodyCell}>
+          <Skeleton
+            height={16}
+            radius="sm"
+            width={`${50 + (((rowId + columnId) * 37 + 13) % 40)}%`}
+          />
+        </div>
+      ))}
+    </div>
+  ));
 
-  if (bodyTemplateColumns) {
-    return (
-      <>
-        {Array.from({ length: rows }).map((_, rowIndex) => (
-          <Box
-            // eslint-disable-next-line react/no-array-index-key
-            key={`skeleton-row-${rowIndex}`}
-            className={styles.bodyRow}
-            style={{ gridTemplateColumns }}
-          >
-            {Array.from({ length: columns }).map((__, colIndex) => (
-              <Box
-                // eslint-disable-next-line react/no-array-index-key
-                key={`skeleton-cell-${rowIndex}-${colIndex}`}
-                className={styles.bodyCell}
-              >
-                <Skeleton
-                  height={16}
-                  radius="sm"
-                  width={`${50 + (((rowIndex + colIndex) * 37 + 13) % 40)}%`}
-                />
-              </Box>
-            ))}
-          </Box>
-        ))}
-      </>
-    );
-  }
+  if (bodyTemplateColumns) return body;
 
   return (
-    <Box className={styles.container}>
-      {/* Header skeleton */}
-      <Box className={styles.headerRow} style={{ gridTemplateColumns }}>
-        {Array.from({ length: columns }).map((_, i) => (
-          // eslint-disable-next-line react/no-array-index-key
-          <Box key={`skeleton-header-${i}`} className={styles.headerCell}>
-            <Skeleton
-              height={14}
-              radius="sm"
-              width={`${60 + ((i * 17) % 30)}%`}
-            />
-          </Box>
-        ))}
-      </Box>
-      {/* Row skeletons */}
-      {Array.from({ length: rows }).map((_, rowIndex) => (
-        <Box
-          // eslint-disable-next-line react/no-array-index-key
-          key={`skeleton-row-${rowIndex}`}
-          className={styles.bodyRow}
+    <div
+      className={styles.container}
+      role="table"
+      aria-label="Loading"
+      aria-busy
+    >
+      <div role="rowgroup">
+        <div
+          role="row"
+          className={styles.headerRow}
           style={{ gridTemplateColumns }}
         >
-          {Array.from({ length: columns }).map((__, colIndex) => (
-            <Box
-              // eslint-disable-next-line react/no-array-index-key
-              key={`skeleton-cell-${rowIndex}-${colIndex}`}
-              className={styles.bodyCell}
+          {columnIds.map((columnId) => (
+            <div
+              key={columnId}
+              role="columnheader"
+              className={styles.headerCell}
             >
               <Skeleton
-                height={16}
+                height={14}
                 radius="sm"
-                width={`${50 + (((rowIndex + colIndex) * 37 + 13) % 40)}%`}
+                width={`${60 + ((columnId * 17) % 30)}%`}
               />
-            </Box>
+            </div>
           ))}
-        </Box>
-      ))}
-    </Box>
+        </div>
+      </div>
+      <div role="rowgroup">{body}</div>
+    </div>
   );
 }

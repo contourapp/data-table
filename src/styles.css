@@ -1,41 +1,18 @@
-/**
- * Stable class names for @contourapp/data-table.
- *
- * Import once in your app: `import '@contourapp/data-table/styles.css'`.
- * Colours and spacing come from Mantine CSS variables, so the table inherits
- * the host theme. A few variables are table-specific and may be overridden:
- *   --table-border-color  row and header borders (default: gray-3)
- *   --tr-hover-bg         row hover background  (default: gray-0)
- *   --cdt-filter-color    filter indicators, toolbar and headers (default: primary)
- *   --cdt-sort-color      sort indicators, toolbar and headers   (default: primary)
- *   --cdt-drop-color      the line marking where a dragged chip lands
- *   --app-shell-header-height  subtracted from the default full-height table
- *
- * An indicator is in the accent colour whenever it is live: the funnel on a
- * filtered column, the arrow on a sorted one, and the glyph leading either
- * group in the toolbar. Controls inside a chip stay neutral — the accent says
- * what a group is, not which of its parts you can click.
- *
- * Which of the two it is comes from shape, not hue — a filter is a funnel,
- * hollow while it is only an affordance and solid once the column is
- * filtered; a sort is a direction arrow carrying its position.
- */
-
 .cdt-container {
   overflow: auto;
   position: relative;
+  display: flex;
+  flex-direction: column;
 }
 
 .cdt-header-row {
   display: grid;
   align-items: center;
-  position: sticky;
-  top: 0;
-  z-index: 1;
+  position: static;
   background-color: var(--mantine-color-body);
   padding-inline: var(--mantine-spacing-lg);
   border-bottom: calc(0.0625rem * var(--mantine-scale)) solid
-    var(--table-border-color, var(--mantine-color-gray-3));
+    var(--table-border-color, var(--mantine-color-default-border));
 }
 
 .cdt-header-cell {
@@ -46,8 +23,7 @@
   padding: var(--mantine-spacing-xs) var(--mantine-spacing-xs);
   font-weight: 700;
   font-size: var(--mantine-font-size-sm);
-  /* Anchors the filter toggle, and lets a narrow track shrink its label
-     instead of forcing the grid wider. */
+
   position: relative;
   min-width: 0;
   overflow: hidden;
@@ -60,15 +36,6 @@
   white-space: nowrap;
 }
 
-/* Sort and filter sit in one group, tight together and set apart from the
-   label, so proximity alone groups them — at 13px a divider between two
-   glyphs reads as noise, not structure.
-   Sort comes first: it is a state indicator and belongs beside the name it
-   describes, while the filter is a control and sits outboard. Both slots are
-   reserved on a column that supports them, so neither hovering a header nor
-   sorting one shifts anything — which is also why the order matters, since a
-   sorted-but-unfiltered column is the common case and this keeps its arrow
-   against the label rather than a blank slot out. */
 .cdt-header-indicators {
   display: flex;
   align-items: center;
@@ -77,56 +44,45 @@
   margin-left: 6px;
 }
 
-/* Reserved on every sortable column, so sorting one never shifts its label.
-   Invisible until the header is hovered — an unsorted column has nothing to
-   report, and an arrow on all of them says nothing at all. */
+/* Reserve space so sorting does not shift the header label. */
 .cdt-sort-indicator {
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
   opacity: 0;
   transition: opacity 120ms ease;
-  color: var(--mantine-color-dimmed);
+  color: var(--cdt-indicator-idle-color, var(--mantine-color-dimmed));
 }
 
-.cdt-header-cell:hover .cdt-sort-indicator {
-  opacity: 0.5;
-}
-
-.cdt-sort-indicator[data-active] {
+.cdt-header-cell .cdt-sort-indicator[data-active] {
   opacity: 1;
   color: var(--cdt-sort-color, var(--mantine-primary-color-filled));
 }
 
-/* Which sort runs first is what decides the row order, so under a multi-column
-   sort each arrow carries its position. */
 .cdt-sort-position {
   font-size: 10px;
   font-weight: 700;
   line-height: 1;
-  /* Pulls the number against its arrow, past the padding inside the glyph's
-     own box — the two are one indicator, not an arrow and a stray digit. */
+
   margin-left: -2px;
 }
 
-/* Invisible until the header is hovered, and inert while invisible — a
-   control nobody can see should not be one they can hit. */
+/* Hidden controls must not intercept pointer events. */
 .cdt-column-filter {
   flex: 0 0 auto;
   opacity: 0;
   pointer-events: none;
+  color: var(--cdt-indicator-idle-color, var(--mantine-color-dimmed));
   transition: opacity 120ms ease;
 }
 
 .cdt-header-cell:hover .cdt-column-filter,
-.cdt-column-filter:focus-visible {
-  opacity: 1;
+.cdt-header-cell:focus-within .cdt-column-filter {
+  opacity: 0.6;
   pointer-events: auto;
 }
 
-/* A filtered table is showing a subset of the data, so this one stays up —
-   filled, where the hover affordance is hollow. */
-.cdt-column-filter[data-active] {
+.cdt-header-cell .cdt-column-filter[data-active] {
   opacity: 1;
   pointer-events: auto;
   color: var(--cdt-filter-color, var(--mantine-primary-color-filled));
@@ -140,7 +96,7 @@
   display: grid;
   align-items: center;
   border-bottom: calc(0.0625rem * var(--mantine-scale)) solid
-    var(--table-border-color, var(--mantine-color-gray-3));
+    var(--table-border-color, var(--mantine-color-default-border));
   padding-inline: var(--mantine-spacing-lg);
 }
 
@@ -149,7 +105,7 @@
 }
 
 .cdt-body-row:hover {
-  background-color: var(--tr-hover-bg, var(--mantine-color-gray-0));
+  background-color: var(--tr-hover-bg, var(--mantine-color-default-hover));
 }
 
 .cdt-body-row[data-dragging='true'] {
@@ -157,11 +113,13 @@
 }
 
 .cdt-body-row[data-drop-above='true'] {
-  border-top: 2px solid var(--mantine-color-blue-5);
+  border-top: 2px solid
+    var(--cdt-drop-color, var(--mantine-primary-color-filled));
 }
 
 .cdt-body-row[data-drop-below='true'] {
-  border-bottom: 2px solid var(--mantine-color-blue-5);
+  border-bottom: 2px solid
+    var(--cdt-drop-color, var(--mantine-primary-color-filled));
 }
 
 .cdt-body-cell {
@@ -175,7 +133,7 @@
 
 .cdt-detail-panel {
   border-bottom: calc(0.0625rem * var(--mantine-scale)) solid
-    var(--table-border-color, var(--mantine-color-gray-3));
+    var(--table-border-color, var(--mantine-color-default-border));
 }
 
 .cdt-system-cell {
@@ -211,17 +169,13 @@
 
 .cdt-filter-bar {
   padding: 8px var(--mantine-spacing-md);
-  /* One row by default; grows when the sort group wraps below the filters.
-     The bar publishes its real height as --cdt-toolbar-height for the table. */
+
   min-height: 47.5px;
   border-bottom: calc(0.0625rem * var(--mantine-scale)) solid
-    var(--table-border-color, var(--mantine-color-gray-2));
+    var(--table-border-color, var(--mantine-color-default-border));
 }
 
-/* The filter group and the sort group share a row while both fit. Each is a
-   unit that refuses to shrink, so when they no longer fit the sort group
-   wraps to a row of its own — never a mixed break mid-group — and a group
-   alone on a row is capped at the row's width and scrolls instead. */
+/* Wrap whole groups; overflow within a group scrolls horizontally. */
 .cdt-toolbar-rows {
   display: flex;
   flex: 1;
@@ -231,20 +185,13 @@
   gap: 6px var(--mantine-spacing-sm);
 }
 
-/* One token, not three stacked controls: a single outline around the whole
-   expression with no rules between its parts. The segments are told apart by
-   weight and colour instead — the column carries the emphasis, the operator
-   recedes — which is what keeps a chip readable as a sentence. Clipped so a
-   segment's hover fill stays inside the rounded corners. */
 .cdt-chip {
   display: flex;
   align-items: center;
-  /* Rigid, so a cramped row scrolls its group rather than crushing a chip.
-     Shrinking one silently drops the column name off the end of the
-     expression, leaving a filter the bar can no longer name. */
+
   flex: 0 0 auto;
   height: 30px;
-  border: 1px solid var(--mantine-color-gray-3);
+  border: 1px solid var(--mantine-color-default-border);
   border-radius: 6px;
   background-color: var(--mantine-color-body);
   overflow: hidden;
@@ -254,8 +201,6 @@
   border-color: var(--mantine-color-gray-4);
 }
 
-/* Grab anywhere that is not a control. The fields keep their own cursors, so
-   what is draggable and what is clickable stay legible under the pointer. */
 .cdt-chip[data-draggable] {
   cursor: grab;
 }
@@ -265,29 +210,22 @@
   cursor: grabbing;
 }
 
-/* The landing line is drawn inside the chip it would sit beside — a real
-   element between chips would move every one of them the moment it appeared,
-   which is the one thing a drop indicator must not do.
-
-   A lighter shade than the indicators: this one is transient and the chips
-   stay readable under it, where a filtered or sorted column is a standing
-   state worth the full accent. */
+/* Inset shadows mark the drop position without shifting neighboring chips. */
 .cdt-chip[data-drop-before],
 .cdt-chip[data-drop-after] {
-  border-color: var(--mantine-color-gray-3);
+  border-color: var(--mantine-color-default-border);
 }
 
 .cdt-chip[data-drop-before] {
-  box-shadow: inset 2px 0 0 var(--cdt-drop-color, var(--mantine-primary-color-4));
+  box-shadow: inset 2px 0 0
+    var(--cdt-drop-color, var(--mantine-primary-color-4));
 }
 
 .cdt-chip[data-drop-after] {
-  box-shadow: inset -2px 0 0 var(--cdt-drop-color, var(--mantine-primary-color-4));
+  box-shadow: inset -2px 0 0
+    var(--cdt-drop-color, var(--mantine-primary-color-4));
 }
 
-/* A chip in a drag says one thing: where the drop lands. The per-field hover
-   tint would otherwise fire under the drag cursor and read as a second,
-   competing state on the chip being passed. */
 .cdt-chip[data-dragging] .cdt-chip-field,
 .cdt-chip[data-drop-before] .cdt-chip-field,
 .cdt-chip[data-drop-after] .cdt-chip-field,
@@ -297,10 +235,7 @@
   background-color: transparent;
 }
 
-/* Widths come in per field as custom properties; everything else is uniform.
-   A field is as wide as the words in it, clamped at both ends — a text input
-   has no intrinsic width, and left to reserve its widest case every segment
-   padded the chip out to roughly twice the room its content needs. */
+/* Field lengths approximate intrinsic width in browsers without field-sizing. */
 .cdt-chip-field {
   width: calc(var(--cdt-field-ch, 10) * 1ch + 26px);
   min-width: var(--cdt-field-min, 60px);
@@ -316,21 +251,16 @@
 
 .cdt-chip-field:hover,
 .cdt-chip-field:focus {
-  background-color: var(--mantine-color-gray-0);
+  background-color: var(--mantine-color-default-hover);
   outline: none;
 }
 
-/* The column is what the chip is about, so it carries the emphasis; the
-   operator is grammar between it and the value, so it recedes. */
 .cdt-chip-column {
   font-weight: 600;
-  /* Bolder than the `ch` the estimate is built on, so it needs the slack. */
+  /* Account for the bold label in the character-width estimate. */
   width: calc(var(--cdt-field-ch, 10) * 1.1ch + 26px);
 }
 
-/* Where the browser can measure the content itself, let it: the `ch` estimate
-   above has to run wide enough never to clip a proportional face, and this
-   gives back the slack it leaves behind. */
 @supports (field-sizing: content) {
   .cdt-chip-field,
   .cdt-chip-column {
@@ -340,6 +270,7 @@
 }
 
 .cdt-chip-operator {
+  text-align: center;
   color: var(--mantine-color-dimmed);
 }
 
@@ -349,30 +280,19 @@
   border-radius: 0;
 }
 
-/* The direction arrow is the chip's state, not a dismissal, so it carries the
-   text colour rather than sitting at the X's weight. */
 .cdt-chip-button[data-direction] {
   color: var(--mantine-color-text);
 }
 
-/* Filters and sorts are separate groups, each led by its glyph and divided
-   from the other, rather than one undifferentiated run of chips. Each scrolls
-   sideways on its own: chips never wrap, since a chip is one expression. */
 .cdt-toolbar-group {
   flex: 0 0 auto;
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  scrollbar-width: thin;
 }
 
-/* Fades whichever edge is actually hiding something, so a clipped chip reads
-   as "there is more" rather than as a broken one — and only then: the box
-   shrink-wraps its chips, so an unconditional mask washes out the last one's
-   controls with the whole row to spare. `TableFilters` sets the attributes
-   from the scroll position, which is why both sides are covered: the group
-   scrolls to follow focus, and the hidden chip is then behind, not ahead. */
+/* Fade only overflowing edges; TableFilters updates these attributes on scroll. */
 .cdt-toolbar-group[data-overflow-end]:not([data-overflow-start]) {
   mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
 }
@@ -392,21 +312,21 @@
 }
 
 .cdt-toolbar-group::-webkit-scrollbar {
-  display: none;
+  height: 4px;
 }
 
-/* The glyph leading a group takes the accent its header counterpart does, so
-   the funnel in the bar and the funnel on a column read as the same thing.
-   Inside a chip the controls stay neutral — the accent marks what a group is,
-   not every part of it. */
 .cdt-toolbar-group-icon {
   display: flex;
   align-items: center;
   flex: 0 0 auto;
+  color: var(--mantine-color-text);
+}
+
+.cdt-toolbar-group-icon[data-active] {
   color: var(--cdt-sort-color, var(--mantine-primary-color-filled));
 }
 
-.cdt-toolbar-group[data-kind='filter'] .cdt-toolbar-group-icon {
+.cdt-toolbar-group[data-kind='filter'] .cdt-toolbar-group-icon[data-active] {
   color: var(--cdt-filter-color, var(--mantine-primary-color-filled));
 }
 
@@ -414,17 +334,13 @@
   flex: 0 0 auto;
   width: 1px;
   height: 22px;
-  background-color: var(--mantine-color-gray-3);
+  background-color: var(--mantine-color-default-border);
 }
 
-/* Once the sort group is on its own row, the rows themselves do the dividing. */
 .cdt-toolbar-rows[data-wrapped] .cdt-toolbar-divider {
   display: none;
 }
 
-/* Sits between two filter chips as the word joining them: one small token,
-   lighter than a chip so it reads as the joint and not a third condition. Its
-   width is the word's, so the chevron stays against it. */
 .cdt-filter-connector {
   display: inline-flex;
   align-items: center;
@@ -446,7 +362,7 @@
 
 .cdt-filter-connector:hover,
 .cdt-filter-connector[aria-expanded='true'] {
-  background-color: var(--mantine-color-gray-1);
+  background-color: var(--mantine-color-default-hover);
   color: var(--mantine-color-text);
 }
 
@@ -462,12 +378,109 @@
   outline-offset: 1px;
 }
 
-/* Keeps the two icon buttons off the chips while the bar is one row, and
-   anchored to the top once it is two. */
 .cdt-toolbar-actions {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 2px;
   padding-left: var(--mantine-spacing-xs);
+}
+
+.cdt-layout {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  --cdt-height: 100%;
+}
+
+.cdt-layout > .cdt-filter-bar {
+  flex: 0 0 auto;
+}
+.cdt-layout > .cdt-container {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.cdt-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--mantine-color-body);
+}
+.cdt-sort-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.cdt-sort-button:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+.cdt-header-cell:hover .cdt-sort-indicator,
+.cdt-header-cell:focus-within .cdt-sort-indicator {
+  opacity: 0.6;
+}
+.cdt-body-row:focus-within [data-hover-action] {
+  opacity: 1;
+}
+.cdt-body-row:has(:focus-visible) {
+  background: var(--tr-hover-bg, var(--mantine-color-default-hover));
+}
+@media (hover: none) {
+  .cdt-column-filter {
+    opacity: 0.6;
+    pointer-events: auto;
+  }
+  .cdt-sort-indicator {
+    opacity: 0.6;
+  }
+  .cdt-body-row [data-hover-action] {
+    opacity: 1;
+  }
+}
+
+.cdt-container > [role='rowgroup'] {
+  flex: 0 0 auto;
+}
+.cdt-container > .cdt-empty-body {
+  position: sticky;
+  left: 0;
+  flex: 1 0 180px;
+  display: grid;
+}
+.cdt-empty-body > [role='row'],
+.cdt-empty-body > [role='row'] > [role='cell'] {
+  display: grid;
+  min-width: 0;
+}
+.cdt-empty-state {
+  width: 100%;
+}
+
+.cdt-sort-button:disabled {
+  cursor: default;
+}
+
+/* Keep wheel, touch, and keyboard scrolling without a vertical scrollbar. */
+.cdt-container::-webkit-scrollbar {
+  width: 0;
+  height: 6px;
+}
+.cdt-container::-webkit-scrollbar-thumb {
+  background: var(--mantine-color-default-border);
+  border-radius: 3px;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .cdt-container {
+    scrollbar-width: none;
+  }
+}
+.cdt-container {
+  overflow-anchor: none;
 }

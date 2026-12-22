@@ -30,12 +30,12 @@ const renderFilters = (
   props: Partial<Parameters<typeof TableFilters<Employee>>[0]> = {},
 ) =>
   renderWithMantine(
-      <TableFilters
-        columns={columns}
-        filters={filters}
-        onFiltersChange={onFiltersChange}
-        {...props}
-      />,
+    <TableFilters
+      columns={columns}
+      filters={filters}
+      onFiltersChange={onFiltersChange}
+      {...props}
+    />,
   );
 
 // Mantine's menus and selects open on click, but userEvent's full pointer
@@ -101,12 +101,6 @@ describe('TableFilters', () => {
 });
 
 describe('TableFilters sorting', () => {
-  const renderWithSorting = (
-    sorting: SortingState,
-    onSortingChange: (next: SortingState) => void,
-    filters: TableFilter[] = [],
-  ) => renderFilters(filters, vi.fn(), { sorting, onSortingChange });
-
   it('offers a Sort button beside Filter when sorting is wired up', async () => {
     const onSortingChange = vi.fn<(next: SortingState) => void>();
     renderWithSorting([], onSortingChange);
@@ -124,6 +118,12 @@ describe('TableFilters sorting', () => {
 
     expect(screen.getByRole('button', { name: 'Filter' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sort' })).toBeNull();
+    expect(document.querySelector('.cdt-toolbar-divider')).toBeNull();
+  });
+
+  it('keeps the divider when filters and sorting are empty', () => {
+    renderWithSorting([], vi.fn());
+    expect(document.querySelectorAll('.cdt-toolbar-divider')).toHaveLength(1);
   });
 
   it('flips direction from the sort chip’s arrow', () => {
@@ -134,24 +134,22 @@ describe('TableFilters sorting', () => {
       screen.getByRole('button', { name: /Sort direction: ascending/ }),
     );
 
-    expect(onSortingChange).toHaveBeenCalledWith([{ id: 'status', desc: true }]);
+    expect(onSortingChange).toHaveBeenCalledWith([
+      { id: 'status', desc: true },
+    ]);
   });
 
   it('keeps filters and sorts in separate labelled groups', () => {
-    renderWithSorting(
-      [{ id: 'status', desc: false }],
-      vi.fn(),
-      [
-        {
-          id: 'f-1',
-          columnId: 'dimension_value_name',
-          operator: 'contains',
-          value: 'a',
-          columnType: 'text',
-          field: 'name',
-        },
-      ],
-    );
+    renderWithSorting([{ id: 'status', desc: false }], vi.fn(), [
+      {
+        id: 'f-1',
+        columnId: 'dimension_value_name',
+        operator: 'contains',
+        value: 'a',
+        columnType: 'text',
+        field: 'name',
+      },
+    ]);
 
     const filters = screen.getByRole('group', { name: 'Filters' });
     const sorts = screen.getByRole('group', { name: 'Sorting' });
@@ -161,17 +159,25 @@ describe('TableFilters sorting', () => {
     expect(sorts).toContainElement(
       screen.getByRole('combobox', { name: 'Sort column' }),
     );
+    for (const name of ['Add filter', 'Clear filters']) {
+      expect(filters).toContainElement(screen.getByRole('button', { name }));
+    }
+    for (const name of ['Add sort', 'Clear sorting']) {
+      expect(sorts).toContainElement(screen.getByRole('button', { name }));
+    }
     expect(document.querySelectorAll('.cdt-toolbar-divider')).toHaveLength(1);
   });
 
-  it('shows no divider with only one kind of chip', () => {
+  it('keeps the divider with only one kind of chip', () => {
     renderWithSorting([{ id: 'status', desc: false }], vi.fn());
 
-    expect(screen.queryByRole('group', { name: 'Filters' })).toBeNull();
-    expect(document.querySelectorAll('.cdt-toolbar-divider')).toHaveLength(0);
+    expect(screen.getByRole('group', { name: 'Filters' })).toContainElement(
+      screen.getByRole('button', { name: 'Filter' }),
+    );
+    expect(document.querySelectorAll('.cdt-toolbar-divider')).toHaveLength(1);
   });
 
-  it('retargets a chip at another column without duplicating an existing sort', async () => {
+  it('does not offer other selected columns when retargeting a sort chip', async () => {
     const onSortingChange = vi.fn<(next: SortingState) => void>();
     renderWithSorting(
       [
@@ -181,12 +187,16 @@ describe('TableFilters sorting', () => {
       onSortingChange,
     );
 
-    fireEvent.click(screen.getAllByRole('combobox', { name: 'Sort column' })[0]);
-    fireEvent.click(await screen.findByRole('option', { name: 'Name' }));
-
-    expect(onSortingChange).toHaveBeenCalledWith([
-      { id: 'dimension_value_name', desc: false },
-    ]);
+    fireEvent.click(
+      screen.getAllByRole('combobox', { name: 'Sort column' })[0],
+    );
+    expect(
+      await screen.findByRole('option', { name: 'Status' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', { name: 'Name' }),
+    ).not.toBeInTheDocument();
+    expect(onSortingChange).not.toHaveBeenCalled();
   });
 
   it('drops a sort when its chip is cleared', () => {
@@ -209,21 +219,24 @@ describe('TableFilters sorting', () => {
   it('never offers a column that is already sorted', async () => {
     renderWithSorting([{ id: 'status', desc: false }], vi.fn());
 
-    await openMenu('Add filter');
-
-    // Name is offered under both headings; Status only under "Filter by",
-    // because it already holds a sort chip.
+    await openMenu('Add sort');
     expect(
       screen.getAllByRole('menuitem').map((item) => item.textContent),
-    ).toEqual(['Name', 'Status', 'Name']);
+    ).toEqual(['Name']);
   });
 
-  it('clears sorting alongside filters', () => {
+  it('clears sorting from its own action', () => {
     const onSortingChange = vi.fn<(next: SortingState) => void>();
     renderWithSorting([{ id: 'status', desc: false }], onSortingChange);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear sorting' }));
 
     expect(onSortingChange).toHaveBeenCalledWith([]);
   });
 });
+
+const renderWithSorting = (
+  sorting: SortingState,
+  onSortingChange: (next: SortingState) => void,
+  filters: TableFilter[] = [],
+) => renderFilters(filters, vi.fn(), { sorting, onSortingChange });

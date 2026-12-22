@@ -2,16 +2,12 @@ import dayjs from 'dayjs';
 import type { ReactNode } from 'react';
 import { z } from 'zod';
 
+import {
+  getColumnId,
+  getColumnAccessor,
+  getLeafColumnDefs,
+} from './columnHelpers.js';
 import type { DataTableColumnDef } from './DataTable.js';
-
-type TableFieldMappingConfig = Record<string, TableFieldConfig>;
-
-interface TableFieldConfig {
-  field?: string;
-  type?: 'string' | 'number' | 'date' | 'boolean' | 'uuid';
-  enableSorting?: boolean;
-  enableFilter?: boolean;
-}
 
 const columnTypeSchema = z.enum([
   'text',
@@ -20,6 +16,7 @@ const columnTypeSchema = z.enum([
   'date-range',
   'boolean',
   'select',
+  'multi-select',
 ]);
 const filterOperatorSchema = z.enum([
   'equals',
@@ -36,6 +33,8 @@ const filterOperatorSchema = z.enum([
   'dateAfter',
   'dateEquals',
   'dateRange',
+  'in',
+  'notIn',
 ]);
 export const tableFilterSchema = z.object({
   id: z.string(),
@@ -43,11 +42,7 @@ export const tableFilterSchema = z.object({
   operator: filterOperatorSchema,
   value: z.string(),
   columnType: columnTypeSchema.optional(),
-  /**
-   * Backend field this filter targets. Written from the column's `meta.field`
-   * when the filter is created, so a column id that differs from the field name
-   * survives being serialized into a URL.
-   */
+  /** Application-defined field. */
   field: z.string().optional(),
 });
 const filterConnectorSchema = z.enum(['and', 'or']);
@@ -81,6 +76,8 @@ export interface CustomFilterOption {
 const TEXT_OPERATORS = [
   { value: 'contains', label: 'contains' },
   { value: 'notContains', label: 'does not contain' },
+  { value: 'equals', label: 'is' },
+  { value: 'notEquals', label: 'is not' },
   { value: 'isEmpty', label: 'is empty' },
   { value: 'isNotEmpty', label: 'is not empty' },
 ] satisfies { value: FilterOperator; label: string }[];
@@ -99,6 +96,7 @@ const NUMBER_OPERATORS = [
 const DATE_OPERATORS = [
   { value: 'dateBefore', label: 'before' },
   { value: 'dateAfter', label: 'after' },
+  { value: 'dateEquals', label: 'on' },
 ] satisfies { value: FilterOperator; label: string }[];
 
 const DATE_RANGE_OPERATORS = [
@@ -110,16 +108,17 @@ const BOOLEAN_OPERATORS = [{ value: 'equals', label: 'is' }] satisfies {
   label: string;
 }[];
 
+const MULTI_SELECT_OPERATORS = [
+  { value: 'in', label: 'is one of' },
+  { value: 'notIn', label: 'is not one of' },
+] satisfies { value: FilterOperator; label: string }[];
+
 const SELECT_OPERATORS = [
   { value: 'equals', label: 'is' },
   { value: 'notEquals', label: 'is not' },
 ] satisfies { value: FilterOperator; label: string }[];
 
-/**
- * Builds a blank filter for a column, resolving the type, default operator and
- * backend field from the column def. Shared by the filter bar and the column
- * menu so a filter added from either place is identical.
- */
+/** Creates an empty filter using the column’s type, operator, and application field. */
 export function createFilterForColumn<TData extends object>(
   column: DataTableColumnDef<TData> | undefined,
   columnId: string,
@@ -158,6 +157,7 @@ export function getColumnType<TData extends object>(
   column: DataTableColumnDef<TData>,
 ): ColumnType {
   const filterVariant = column.meta?.filterVariant;
+  if (filterVariant === 'text') return 'text';
   if (filterVariant === 'date-range') {
     return 'date-range';
   }
@@ -170,6 +170,7 @@ export function getColumnType<TData extends object>(
   if (filterVariant === 'checkbox') {
     return 'boolean';
   }
+  if (filterVariant === 'multi-select') return 'multi-select';
   if (filterVariant === 'select') {
     return 'select';
   }
@@ -182,6 +183,7 @@ export function getColumnType<TData extends object>(
 }
 
 export function getDefaultOperatorForType(type: ColumnType): FilterOperator {
+  if (type === 'multi-select') return 'in';
   if (type === 'date-range') return 'dateRange';
   if (type === 'date') return 'dateBefore';
   if (type === 'text') return 'contains';
@@ -193,10 +195,10 @@ export function getDefaultOperatorForColumn<TData extends object>(
   column: DataTableColumnDef<TData> | undefined,
   type: ColumnType,
 ): FilterOperator {
-  const fallback = getDefaultOperatorForType(type);
-  const allowed = column?.meta?.filterOperators;
-  if (!allowed || allowed.includes(fallback)) return fallback;
-  return allowed[0] ?? fallback;
+  return (
+    getOperatorsForColumn(column, type)[0]?.value ??
+    getDefaultOperatorForType(type)
+  );
 }
 
 export function getOperatorsForColumn<TData extends object>(
@@ -206,14 +208,13 @@ export function getOperatorsForColumn<TData extends object>(
   const operators = getOperatorsForType(type);
   const allowed = column?.meta?.filterOperators;
   if (!allowed) return operators;
-  const narrowed = operators.filter((operator) =>
-    allowed.includes(operator.value),
-  );
-  return narrowed.length > 0 ? narrowed : operators;
+  return operators.filter((operator) => allowed.includes(operator.value));
 }
 
 export function getOperatorsForType(type: ColumnType) {
   switch (type) {
+    case 'multi-select':
+      return MULTI_SELECT_OPERATORS;
     case 'number':
       return NUMBER_OPERATORS;
     case 'date':
@@ -230,177 +231,217 @@ export function getOperatorsForType(type: ColumnType) {
   }
 }
 
-type GraphQLFilterOperation =
-  | 'like'
-  | 'notLike'
-  | 'ilike'
-  | 'notIlike'
-  | 'eq'
-  | 'ne'
-  | 'gt'
-  | 'lt'
-  | 'gte'
-  | 'lte'
-  | 'in'
-  | 'notIn'
-  | 'null';
-
-const OPERATOR_MAP: Record<FilterOperator, GraphQLFilterOperation> = {
-  contains: 'ilike',
-  notContains: 'notIlike',
-  equals: 'eq',
-  notEquals: 'ne',
-  greaterThan: 'gt',
-  lessThan: 'lt',
-  greaterThanOrEqual: 'gte',
-  lessThanOrEqual: 'lte',
-  isEmpty: 'null',
-  isNotEmpty: 'null',
-  dateBefore: 'lt',
-  dateAfter: 'gt',
-  dateEquals: 'eq',
-  dateRange: 'gte',
-};
-
-/**
- * Derives the backend field name from a column id. Dotted ids collapse to their
- * last segment, except a trailing `id`, which folds into the parent as
- * `<parent>Id` (`counterparty.id` becomes `counterpartyId`).
- *
- * Columns whose id does not follow that convention should set `meta.field`.
- */
-export function inferFieldName(columnId: string): string {
-  if (columnId.includes('.')) {
-    const parts = columnId.split('.');
-    const lastPart = parts[parts.length - 1];
-
-    if (lastPart === 'id') {
-      const prefix = parts[parts.length - 2];
-      return `${prefix}Id`;
-    }
-
-    return lastPart;
-  }
-
-  return columnId;
-}
-
-/** The field a column filters and sorts on. */
+/** The unmodified accessor path or an explicit host-defined field. */
 export function getColumnField<TData extends object>(
   column: DataTableColumnDef<TData>,
 ): string | undefined {
-  const columnId = column.id || column.accessorKey;
-  if (!columnId) return undefined;
-  return column.meta?.field ?? inferFieldName(column.accessorKey ?? columnId);
+  return column.meta?.field ?? getColumnAccessor(column) ?? column.id;
 }
 
-function transformValue(value: string, columnType?: ColumnType) {
-  switch (columnType) {
-    case 'date':
-      return dayjs(value);
-    case 'number':
-      return Number.parseFloat(value);
-    case 'boolean':
-      return value === 'true';
-    case undefined:
-    case 'date-range':
-    case 'select':
-    case 'text':
-    default:
-      return value;
+const multiSelectValueSchema = z.array(z.string());
+
+export function parseMultiSelectValue(value: string): string[] {
+  try {
+    return multiSelectValueSchema.safeParse(JSON.parse(value)).data ?? [];
+  } catch {
+    return [];
   }
 }
 
-/** `isEmpty`/`isNotEmpty` are the only operators that stand on their own. */
-function operatorNeedsValue(operator: FilterOperator): boolean {
-  return operator !== 'isEmpty' && operator !== 'isNotEmpty';
+const dateValueSchema = z.union([
+  z.iso.date(),
+  z.iso.datetime({ offset: true, local: true }),
+]);
+const isDateValue = (value: string) => dateValueSchema.safeParse(value).success;
+
+export function isActiveFilter(filter: TableFilter): boolean {
+  if (
+    !getOperatorsForType(filter.columnType ?? 'text').some(
+      ({ value }) => value === filter.operator,
+    )
+  )
+    return false;
+  if (filter.operator === 'isEmpty' || filter.operator === 'isNotEmpty')
+    return true;
+  if (!filter.value.trim()) return false;
+  if (filter.operator === 'in' || filter.operator === 'notIn')
+    return parseMultiSelectValue(filter.value).length > 0;
+  if (filter.operator === 'dateRange') {
+    if (filter.value.split('|').length !== 2) return false;
+    const [start, end] = parseDateRangeValue(filter.value);
+    return (
+      Boolean(start || end) &&
+      (!start || isDateValue(start)) &&
+      (!end || isDateValue(end)) &&
+      (!start || !end || !dayjs(start).isAfter(dayjs(end)))
+    );
+  }
+  if (filter.columnType === 'number')
+    return Number.isFinite(Number(filter.value));
+  if (filter.columnType === 'boolean')
+    return filter.value === 'true' || filter.value === 'false';
+  if (filter.columnType === 'date') return isDateValue(filter.value);
+  return true;
 }
 
-export type TableGraphQLFilter = Record<
-  string,
-  Partial<Record<GraphQLFilterOperation, ReturnType<typeof transformValue>>>
->;
+/** Accessor columns with at least one supported filter operator. */
+export function getFilterableColumns<TData extends object>(
+  columns: DataTableColumnDef<TData>[],
+): DataTableColumnDef<TData>[] {
+  return getLeafColumnDefs(columns).filter(
+    (column) =>
+      column.enableColumnFilter !== false &&
+      getColumnAccessor(column) &&
+      getOperatorsForColumn(column, getColumnType(column)).length > 0,
+  );
+}
 
-/** Callers must pair T with columns belonging to that GraphQL filter input. */
-export function convertTableFiltersToGraphQL<T = TableGraphQLFilter>(
-  tableFilters: TableFilter[],
-): T[] {
-  return tableFilters.flatMap((filter) => {
-    // A newly added filter, or one whose column just changed, starts with no
-    // value. Sending it would narrow the query on a choice the user has not
-    // made yet - `eq: ''` matches nothing, and an empty boolean reads as false.
-    if (operatorNeedsValue(filter.operator) && filter.value === '') {
+/** Resolves restored filters against current columns; serialized metadata is not authoritative. */
+export function resolveTableFilters<TData extends object>(
+  filters: TableFilter[],
+  columns: DataTableColumnDef<TData>[],
+): TableFilter[] {
+  const available = getFilterableColumns(columns);
+  const seen = new Set<string>();
+  return filters.flatMap((filter) => {
+    const column = available.find(
+      (col) =>
+        getColumnId(col) === filter.columnId ||
+        getColumnAccessor(col) === filter.columnId,
+    );
+    if (!column || seen.has(filter.id)) return [];
+    seen.add(filter.id);
+    const columnType = getColumnType(column);
+    if (
+      !getOperatorsForColumn(column, columnType).some(
+        ({ value }) => value === filter.operator,
+      )
+    )
       return [];
-    }
-
-    const field = filter.field ?? inferFieldName(filter.columnId);
-
-    if (filter.operator === 'dateRange') {
-      const [start, end] = parseDateRangeValue(filter.value);
-      const entries: T[] = [];
-      if (start) {
-        // SAFETY: The caller supplies columns from T; date columns support the gte operator.
-        entries.push({ [field]: { gte: dayjs(start) } } as T);
-      }
-      if (end) {
-        // SAFETY: The caller supplies columns from T; date columns support the lte operator.
-        entries.push({ [field]: { lte: dayjs(end).endOf('day') } } as T);
-      }
-      return entries;
-    }
-
-    const operation = OPERATOR_MAP[filter.operator];
-
-    let value: ReturnType<typeof transformValue> | boolean;
-    if (filter.operator === 'isEmpty') value = true;
-    else if (filter.operator === 'isNotEmpty') value = false;
-    else value = transformValue(filter.value, filter.columnType);
-
     return [
-      // SAFETY: The caller pairs T with its column definitions; OPERATOR_MAP emits the matching GraphQL operator.
       {
-        [field]: { [operation]: value },
-        and: undefined,
-        or: undefined,
-      } as T,
+        ...filter,
+        columnId: getColumnId(column) ?? filter.columnId,
+        columnType,
+        field: getColumnField(column),
+      },
     ];
   });
 }
 
-export function deriveTableFieldMappingFromColumns<TData extends object>(
-  columns: DataTableColumnDef<TData>[],
-) {
-  const config: TableFieldMappingConfig = {};
+export type FilterGroup = {
+  connector: FilterConnector;
+  filters: TableFilter[];
+};
+export type FilterCellValue =
+  | string
+  | number
+  | boolean
+  | Date
+  | null
+  | undefined;
 
-  columns.forEach((column) => {
-    const columnId = column.id || column.accessorKey;
-    if (!columnId) return;
+type ValuePredicate = (value: FilterCellValue) => boolean;
 
-    const field = getColumnField(column);
+function prepareFilter(filter: TableFilter): ValuePredicate {
+  const { operator, value: expected, columnType } = filter;
+  const expectedText = expected.toLocaleLowerCase();
+  const expectedNumber = Number(expected);
+  const members =
+    operator === 'in' || operator === 'notIn'
+      ? new Set(parseMultiSelectValue(expected))
+      : undefined;
+  const expectedDate = columnType === 'date' ? dayjs(expected) : undefined;
+  const [start, end] =
+    operator === 'dateRange' ? parseDateRangeValue(expected) : [];
+  const startTime = start ? dayjs(start).valueOf() : -Infinity;
+  const endTime = end ? dayjs(end).endOf('day').valueOf() : Infinity;
 
-    const columnType = getColumnType(column);
-    const typeMap: Record<ColumnType, TableFieldConfig['type']> = {
-      number: 'number',
-      date: 'date',
-      'date-range': 'date',
-      boolean: 'boolean',
-      text: 'string',
-      select: 'string',
-    };
-    let fieldType = typeMap[columnType];
-
-    if (columnId.toLowerCase().includes('id') && fieldType === 'string') {
-      fieldType = 'uuid';
+  return (value) => {
+    const empty = value === null || value === undefined || value === '';
+    if (operator === 'isEmpty') return empty;
+    if (operator === 'isNotEmpty') return !empty;
+    if (empty) return false;
+    const text = String(value);
+    switch (operator) {
+      case 'contains':
+        return text.toLocaleLowerCase().includes(expectedText);
+      case 'notContains':
+        return !text.toLocaleLowerCase().includes(expectedText);
+      case 'equals':
+        return columnType === 'number'
+          ? Number(value) === expectedNumber
+          : text === expected;
+      case 'notEquals':
+        return columnType === 'number'
+          ? Number(value) !== expectedNumber
+          : text !== expected;
+      case 'greaterThan':
+        return Number(value) > expectedNumber;
+      case 'greaterThanOrEqual':
+        return Number(value) >= expectedNumber;
+      case 'lessThan':
+        return Number(value) < expectedNumber;
+      case 'lessThanOrEqual':
+        return Number(value) <= expectedNumber;
+      case 'in':
+        return members?.has(text) ?? false;
+      case 'notIn':
+        return !members?.has(text);
+      case 'dateBefore':
+        return dayjs(value instanceof Date ? value : text).isBefore(
+          expectedDate,
+        );
+      case 'dateAfter':
+        return dayjs(value instanceof Date ? value : text).isAfter(
+          expectedDate,
+        );
+      case 'dateEquals':
+        return dayjs(value instanceof Date ? value : text).isSame(
+          expectedDate,
+          'day',
+        );
+      case 'dateRange': {
+        const time = dayjs(value instanceof Date ? value : text).valueOf();
+        return time >= startTime && time <= endTime;
+      }
     }
+    return false;
+  };
+}
 
-    config[columnId] = {
-      field,
-      type: fieldType,
-      enableSorting: column.enableSorting !== false,
-      enableFilter:
-        column.enableColumnFilter !== false && columnType !== 'select',
-    };
-  });
+export function matchesFilter(
+  value: FilterCellValue,
+  filter: TableFilter,
+): boolean {
+  return !isActiveFilter(filter) || prepareFilter(filter)(value);
+}
 
-  return config;
+/** Prepares a reusable row predicate; rebuild it when the filter group changes. */
+export function createFilterPredicate<T>(
+  group: FilterGroup,
+  getValue: (row: T, filter: TableFilter) => FilterCellValue,
+): (row: T) => boolean {
+  const conditions = group.filters.filter(isActiveFilter).map((filter) => ({
+    filter,
+    matches: prepareFilter(filter),
+  }));
+  if (!conditions.length) return () => true;
+  const matchAny = group.connector === 'or';
+  return (row) => {
+    for (const { filter, matches } of conditions) {
+      if (matches(getValue(row, filter)) === matchAny) return matchAny;
+    }
+    return !matchAny;
+  };
+}
+
+/** Empty and incomplete groups do not restrict results, including OR groups. */
+export function matchesFilters(
+  group: FilterGroup,
+  getValue: (filter: TableFilter) => FilterCellValue,
+): boolean {
+  return createFilterPredicate(group, (_row, filter) => getValue(filter))(
+    undefined,
+  );
 }

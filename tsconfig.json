@@ -17,5 +17,11 @@
     "resolveJsonModule": true,
     "types": ["vitest/globals", "@testing-library/jest-dom/vitest"]
   },
-  "include": ["src", "test", "vitest.config.ts"]
+  "include": [
+    "src",
+    "test",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "vitest.compiled.config.ts"
+  ]
 }

@@ -3,7 +3,6 @@ import {
   type OnChangeFn,
   type SortingState,
 } from '@tanstack/react-table';
-import { MantineProvider } from '@mantine/core';
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -35,9 +34,9 @@ const renderTable = (
   navigate?: (href: string) => void,
 ) =>
   renderWithMantine(
-      <DataTableConfigProvider navigate={navigate}>
-        <DataTable dataType="rows" columns={columns} data={data} {...props} />
-      </DataTableConfigProvider>,
+    <DataTableConfigProvider navigate={navigate}>
+      <DataTable dataType="rows" columns={columns} data={data} {...props} />
+    </DataTableConfigProvider>,
   );
 
 describe('DataTable sorting', () => {
@@ -121,11 +120,6 @@ describe('sort indicators', () => {
       />,
     );
 
-  const positions = () =>
-    [...document.querySelectorAll('.cdt-sort-position')].map(
-      (el) => el.textContent,
-    );
-
   it('marks only the sorted column', () => {
     renderSortable([{ id: 'name', desc: false }]);
 
@@ -152,19 +146,111 @@ describe('sort indicators', () => {
   });
 });
 
+const positions = () =>
+  [...document.querySelectorAll('.cdt-sort-position')].map(
+    (el) => el.textContent,
+  );
+
+it('stacks header sorts and retains priorities when toggling or removing one', () => {
+  renderTable({
+    columns: [
+      { accessorKey: 'name', header: 'Name' },
+      { accessorKey: 'id', header: 'Id' },
+    ],
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Name, sort' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Id, sort' }));
+  expect(
+    screen.getByRole('button', { name: 'Name, ascending, priority 1' }),
+  ).toBeInTheDocument();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Id, ascending, priority 2' }),
+  );
+  expect(
+    screen.getByRole('button', { name: 'Id, descending, priority 2' }),
+  ).toBeInTheDocument();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Id, descending, priority 2' }),
+  );
+  expect(screen.getByRole('button', { name: 'Id, sort' })).toBeInTheDocument();
+  expect(
+    screen.getByRole('button', { name: 'Name, ascending, priority 1' }),
+  ).toBeInTheDocument();
+});
+
+it('keeps the existing sort when the configured header limit is reached', () => {
+  renderTable({
+    maxSorts: 1,
+    columns: [
+      { accessorKey: 'name', header: 'Name' },
+      { accessorKey: 'id', header: 'Id' },
+    ],
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Name, sort' }));
+  const other = screen.getByRole('button', { name: 'Id, sort' });
+  expect(other).toBeDisabled();
+  fireEvent.click(other);
+  expect(
+    screen.getByRole('button', { name: 'Name, ascending, priority 1' }),
+  ).toBeEnabled();
+});
+
+it.each(['rowSelection', 'selectedRows'] as const)(
+  'renders controlled selection through %s',
+  (prop) => {
+    renderTable({ [prop]: { '1': true }, onRowSelectionChange: vi.fn() });
+    expect(screen.getByRole('checkbox', { name: 'Select 1' })).toBeChecked();
+    expect(
+      screen.getByRole('checkbox', { name: 'Select 2' }),
+    ).not.toBeChecked();
+  },
+);
+
+it('prefers an empty canonical selection over the legacy selection', () => {
+  renderTable({
+    rowSelection: {},
+    selectedRows: { '1': true },
+    onRowSelectionChange: vi.fn(),
+  });
+  expect(screen.getByRole('checkbox', { name: 'Select 1' })).not.toBeChecked();
+});
+
+it.each(['initialExpanded', 'defaultExpanded'] as const)(
+  'uses %s only for initial expansion',
+  (prop) => {
+    renderTable({
+      [prop]: {},
+      renderDetailsPanel: ({ row }) => <div>Details for {row.id}</div>,
+    });
+    expect(screen.queryByText('Details for 1')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle row 1' }));
+    expect(screen.getByText('Details for 1')).toBeInTheDocument();
+  },
+);
+
+it('prefers an empty canonical expansion over the legacy expansion', () => {
+  renderTable({
+    initialExpanded: {},
+    defaultExpanded: true,
+    renderDetailsPanel: () => <div>Details</div>,
+  });
+  expect(screen.queryByText('Details')).not.toBeInTheDocument();
+});
+
+interface Fruit extends Row {
+  kind: string;
+}
+const fruit = (id: string, name: string, kind: string): Fruit => ({
+  id,
+  name,
+  kind,
+});
+
 describe('DataTable grouping', () => {
-  interface Fruit extends Row {
-    kind: string;
-  }
   const grouped: DataTableColumnDef<Fruit>[] = [
     { id: 'name', accessorKey: 'name', header: 'Name' },
     { id: 'kind', accessorKey: 'kind', header: 'Kind' },
   ];
-  const fruit = (id: string, name: string, kind: string): Fruit => ({
-    id,
-    name,
-    kind,
-  });
   const table = (rows: Fruit[]) => (
     <DataTable
       dataType="rows"
@@ -186,15 +272,15 @@ describe('DataTable grouping', () => {
     );
     expect(screen.getByText('avocado')).toBeInTheDocument();
     // Close the berries.
-    fireEvent.click(screen.getAllByRole('button', { name: 'Toggle row' })[1]);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Toggle row kind:berry' }),
+    );
     expect(screen.queryByText('avocado')).not.toBeInTheDocument();
     expect(screen.getByText('apple')).toBeInTheDocument();
 
     // A refetch without the avocado: the berries stay closed, the pome open.
     view.rerender(
-      <MantineProvider env="test">
-        {table([fruit('1', 'apple', 'pome'), fruit('3', 'banana', 'berry')])}
-      </MantineProvider>,
+      table([fruit('1', 'apple', 'pome'), fruit('3', 'banana', 'berry')]),
     );
     expect(screen.queryByText('banana')).not.toBeInTheDocument();
     expect(screen.getByText('apple')).toBeInTheDocument();

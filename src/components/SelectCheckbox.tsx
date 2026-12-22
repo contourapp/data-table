@@ -5,17 +5,17 @@ import { Subscribe } from '@tanstack/react-table';
 
 import type { Row } from '../features.js';
 
-interface SelectCheckboxProps<TData extends object> {
+export interface SelectCheckboxProps<TData extends object> {
   row: Row<TData>;
   disabled?: boolean;
+  label?: string;
 }
 
 export function SelectCheckbox<TData extends object>({
   row,
   disabled = false,
+  label,
 }: SelectCheckboxProps<TData>) {
-  // Subscribing to just this row's selection keeps the checkbox re-rendering on
-  // selection changes without the surrounding row reading table state.
   return (
     <Subscribe
       source={row.table.atoms.rowSelection}
@@ -23,8 +23,9 @@ export function SelectCheckbox<TData extends object>({
     >
       {(selected) => (
         <Checkbox
+          aria-label={label ?? `Select ${row.id}`}
           size="xs"
-          checked={selected}
+          checked={selected ?? false}
           disabled={disabled}
           onChange={row.getToggleSelectedHandler()}
           onClick={(e) => e.stopPropagation()}

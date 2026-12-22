@@ -1,9 +1,4 @@
-/**
- * Class names applied by the table, mirroring `styles.css`.
- *
- * Exported so hosts can target table internals from their own stylesheets
- * without depending on hashed CSS-module names.
- */
+/** Public CSS class names for styling table internals. */
 export const classNames = {
   container: 'cdt-container',
   headerRow: 'cdt-header-row',
