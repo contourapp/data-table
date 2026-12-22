@@ -17,6 +17,8 @@ jobs:
           package-manager-cache: false
       - run: corepack enable
       - run: yarn install --immutable
+      # knip and lint read the example app's config, so its dependencies come first.
+      - run: yarn --cwd example install --immutable
       - run: yarn lint
       - run: yarn knip
       - run: yarn tsc
@@ -24,7 +26,6 @@ jobs:
       - run: yarn build
       - run: yarn test:package
       - run: yarn test:compiled
-      - run: yarn --cwd example install --immutable
       - run: yarn --cwd example tsc
       - run: yarn --cwd example build
       - run: yarn playwright install --with-deps chromium
