@@ -1,6 +1,6 @@
 {
   "name": "@contourapp/data-table",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Virtualized, filterable data table for React built on Mantine and TanStack Table v9",
   "keywords": [
     "data-table",
