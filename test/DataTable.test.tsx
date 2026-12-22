@@ -236,3 +236,53 @@ it('prefers an empty canonical expansion over the legacy expansion', () => {
   });
   expect(screen.queryByText('Details')).not.toBeInTheDocument();
 });
+
+interface Fruit extends Row {
+  kind: string;
+}
+const fruit = (id: string, name: string, kind: string): Fruit => ({
+  id,
+  name,
+  kind,
+});
+
+describe('DataTable grouping', () => {
+  const grouped: DataTableColumnDef<Fruit>[] = [
+    { id: 'name', accessorKey: 'name', header: 'Name' },
+    { id: 'kind', accessorKey: 'kind', header: 'Kind' },
+  ];
+  const table = (rows: Fruit[]) => (
+    <DataTable
+      dataType="rows"
+      columns={grouped}
+      data={rows}
+      grouping={['kind']}
+      columnVisibility={{ kind: false }}
+      hasSubRows
+    />
+  );
+
+  it('keeps the groups the user closed when the data changes', () => {
+    const view = renderWithMantine(
+      table([
+        fruit('1', 'apple', 'pome'),
+        fruit('2', 'avocado', 'berry'),
+        fruit('3', 'banana', 'berry'),
+      ]),
+    );
+    expect(screen.getByText('avocado')).toBeInTheDocument();
+    // Close the berries.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Toggle row kind:berry' }),
+    );
+    expect(screen.queryByText('avocado')).not.toBeInTheDocument();
+    expect(screen.getByText('apple')).toBeInTheDocument();
+
+    // A refetch without the avocado: the berries stay closed, the pome open.
+    view.rerender(
+      table([fruit('1', 'apple', 'pome'), fruit('3', 'banana', 'berry')]),
+    );
+    expect(screen.queryByText('banana')).not.toBeInTheDocument();
+    expect(screen.getByText('apple')).toBeInTheDocument();
+  });
+});

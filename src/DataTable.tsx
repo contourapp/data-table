@@ -213,6 +213,9 @@ function DataTable<TData extends object>({
     ...(onColumnFiltersChange ? { onColumnFiltersChange } : {}),
     ...(onRowSelectionChange ? { onRowSelectionChange } : {}),
     enableRowSelection: selectionEnabled,
+    // A refetch hands the table a new data array; the rows the user opened
+    // and closed stay as they were, with any rows that left gone.
+    autoResetExpanded: false,
     enableMultiRowSelection,
     enableExpanding,
     getRowCanExpand: renderDetailsPanel ? () => true : undefined,
