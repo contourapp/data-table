@@ -268,6 +268,9 @@ const DataTable = <TData extends object>({
     // Sub-rows default to expanded, so tables that never opted into expansion
     // must bypass the expanded row model rather than flatten sub-rows in.
     manualExpanding: !enableExpanding && grouping.length === 0,
+    // A refetch hands the table a new data array; the rows the user opened
+    // and closed stay as they were, with any rows that left gone.
+    autoResetExpanded: false,
     enableRowSelection: enableRowSelection || !!onRowSelectionChange,
     enableMultiRowSelection,
     enableExpanding,
