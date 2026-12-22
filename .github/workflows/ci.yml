@@ -13,12 +13,19 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-          # The default probes the package manager to set up its cache, and it
-          # does that before corepack is enabled — so the runner's Yarn 1 reads
-          # `packageManager: yarn@4` and refuses before the job starts.
+          # Avoid probing Yarn before Corepack is enabled.
           package-manager-cache: false
       - run: corepack enable
       - run: yarn install --immutable
+      - run: yarn lint
+      - run: yarn knip
       - run: yarn tsc
       - run: yarn test
       - run: yarn build
+      - run: yarn test:package
+      - run: yarn test:compiled
+      - run: yarn --cwd example install --immutable
+      - run: yarn --cwd example tsc
+      - run: yarn --cwd example build
+      - run: yarn playwright install --with-deps chromium
+      - run: yarn test:browser

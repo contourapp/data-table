@@ -6,7 +6,7 @@ import { Subscribe } from '@tanstack/react-table';
 
 import type { Row } from '../features.js';
 
-interface ExpandButtonProps<TData extends object> {
+export interface ExpandButtonProps<TData extends object> {
   row: Row<TData>;
   size?: string;
   color?: string;
@@ -21,16 +21,17 @@ export function ExpandButton<TData extends object>({
     return null;
   }
 
-  // Subscribing to this row's expanded flag keeps the chevron re-rendering on
-  // expansion changes without the surrounding row reading table state.
   return (
     <Subscribe
       source={row.table.atoms.expanded}
-      selector={(expanded) => expanded === true || expanded[row.id]}
+      selector={(expanded) =>
+        expanded === true || (row.id in expanded && expanded[row.id])
+      }
     >
       {(isExpanded) => (
         <ActionIcon
-          aria-label="Toggle row"
+          aria-label={`Toggle row ${row.id}`}
+          aria-expanded={isExpanded}
           size={size}
           variant="subtle"
           color={color}

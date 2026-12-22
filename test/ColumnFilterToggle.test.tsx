@@ -44,13 +44,13 @@ const numberFilter: TableFilter = {
 
 describe('column filter toggle', () => {
   it('adds a filter for its column', () => {
-    const onTableFiltersChange = vi.fn<(next: TableFilter[]) => void>();
-    renderTable({ tableFilters: [], onTableFiltersChange });
+    const onFiltersChange = vi.fn<(next: TableFilter[]) => void>();
+    renderTable({ filters: [], onFiltersChange });
 
     fireEvent.click(screen.getByRole('button', { name: 'Filter by Invoice' }));
 
-    expect(onTableFiltersChange.mock.calls[0][0]).toHaveLength(1);
-    expect(onTableFiltersChange.mock.calls[0][0][0]).toMatchObject({
+    expect(onFiltersChange.mock.calls[0][0]).toHaveLength(1);
+    expect(onFiltersChange.mock.calls[0][0][0]).toMatchObject({
       columnId: 'number',
       field: 'number',
       operator: 'contains',
@@ -59,18 +59,21 @@ describe('column filter toggle', () => {
   });
 
   it('drops the column’s filter when it already has one', () => {
-    const onTableFiltersChange = vi.fn<(next: TableFilter[]) => void>();
-    renderTable({ tableFilters: [numberFilter], onTableFiltersChange });
+    const onFiltersChange = vi.fn<(next: TableFilter[]) => void>();
+    renderTable({ filters: [numberFilter], onFiltersChange });
 
     fireEvent.click(
       screen.getByRole('button', { name: 'Remove filter on Invoice' }),
     );
 
-    expect(onTableFiltersChange).toHaveBeenCalledWith([]);
+    expect(onFiltersChange).toHaveBeenCalledWith([]);
   });
 
   it('reports filtered state to assistive tech', () => {
-    renderTable({ tableFilters: [numberFilter], onTableFiltersChange: vi.fn() });
+    renderTable({
+      filters: [numberFilter],
+      onFiltersChange: vi.fn(),
+    });
 
     expect(
       screen.getByRole('button', { name: 'Remove filter on Invoice' }),
@@ -78,18 +81,22 @@ describe('column filter toggle', () => {
   });
 
   it('leaves other columns’ filters alone', () => {
-    const onTableFiltersChange = vi.fn<(next: TableFilter[]) => void>();
-    const other: TableFilter = { ...numberFilter, id: 'f-2', columnId: 'other' };
+    const onFiltersChange = vi.fn<(next: TableFilter[]) => void>();
+    const other: TableFilter = {
+      ...numberFilter,
+      id: 'f-2',
+      columnId: 'other',
+    };
     renderTable({
-      tableFilters: [numberFilter, other],
-      onTableFiltersChange,
+      filters: [numberFilter, other],
+      onFiltersChange,
     });
 
     fireEvent.click(
       screen.getByRole('button', { name: 'Remove filter on Invoice' }),
     );
 
-    expect(onTableFiltersChange).toHaveBeenCalledWith([other]);
+    expect(onFiltersChange).toHaveBeenCalledWith([other]);
   });
 
   it('does not toggle sorting when clicked', () => {
@@ -97,8 +104,8 @@ describe('column filter toggle', () => {
     renderTable({
       sorting: [],
       onSortingChange,
-      tableFilters: [],
-      onTableFiltersChange: vi.fn(),
+      filters: [],
+      onFiltersChange: vi.fn(),
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Filter by Invoice' }));
@@ -113,25 +120,29 @@ describe('column filter toggle', () => {
   });
 
   it('is absent on a column that opted out of filtering', () => {
-    renderTable({ tableFilters: [], onTableFiltersChange: vi.fn() });
+    renderTable({ filters: [], onFiltersChange: vi.fn() });
 
-    expect(screen.queryByRole('button', { name: 'Filter by Amount' })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Filter by Amount' }),
+    ).toBeNull();
   });
 
-  it('is absent on an unfiltered column once the cap is reached', () => {
+  it('disables an unfiltered column at the cap without removing its slot', () => {
     renderTable({
-      tableFilters: [{ ...numberFilter, columnId: 'other' }],
-      onTableFiltersChange: vi.fn(),
+      filters: [{ ...numberFilter, columnId: 'other' }],
+      onFiltersChange: vi.fn(),
       maxFilters: 1,
     });
 
-    expect(screen.queryByRole('button', { name: 'Filter by Invoice' })).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Filter by Invoice' }),
+    ).toBeDisabled();
   });
 
   it('still offers removal on a filtered column at the cap', () => {
     renderTable({
-      tableFilters: [numberFilter],
-      onTableFiltersChange: vi.fn(),
+      filters: [numberFilter],
+      onFiltersChange: vi.fn(),
       maxFilters: 1,
     });
 
@@ -139,4 +150,29 @@ describe('column filter toggle', () => {
       screen.getByRole('button', { name: 'Remove filter on Invoice' }),
     ).toBeInTheDocument();
   });
+});
+
+it('supports legacy filter props', () => {
+  const onTableFiltersChange = vi.fn();
+  renderTable({ tableFilters: [numberFilter], onTableFiltersChange });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Remove filter on Invoice' }),
+  );
+  expect(onTableFiltersChange).toHaveBeenCalledWith([]);
+});
+
+it('prefers canonical filter props when legacy props are also supplied', () => {
+  const onFiltersChange = vi.fn();
+  const onTableFiltersChange = vi.fn();
+  renderTable({
+    filters: [],
+    onFiltersChange,
+    tableFilters: [numberFilter],
+    onTableFiltersChange,
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Filter by Invoice' }));
+  expect(onFiltersChange).toHaveBeenCalledWith([
+    expect.objectContaining({ columnId: 'number' }),
+  ]);
+  expect(onTableFiltersChange).not.toHaveBeenCalled();
 });

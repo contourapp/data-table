@@ -6,15 +6,12 @@ import { Subscribe } from '@tanstack/react-table';
 
 import { useTableContext } from '../features.js';
 
-interface ExpandAllButtonProps {
+export interface ExpandAllButtonProps {
   size?: string;
   color?: string;
 }
 
-/**
- * Expand/collapse-all control for a `DataTable` header. Reads the table from
- * context, so it only works when rendered inside a `DataTable`.
- */
+/** Expands or collapses all rows in the surrounding DataTable. */
 export function ExpandAllButton({
   size = 'xs',
   color = 'gray',
@@ -28,7 +25,8 @@ export function ExpandAllButton({
         const ChevronIcon = isAllExpanded ? IconChevronDown : IconChevronRight;
         return (
           <ActionIcon
-            aria-label="Expand all rows"
+            aria-label={isAllExpanded ? 'Collapse all rows' : 'Expand all rows'}
+            aria-expanded={isAllExpanded}
             size={size}
             variant="subtle"
             color={color}

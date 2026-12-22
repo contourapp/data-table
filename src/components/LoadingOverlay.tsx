@@ -2,7 +2,7 @@
 
 import { Progress } from '@mantine/core';
 
-interface FetchMoreProgressProps {
+export interface FetchMoreProgressProps {
   visible: boolean;
 }
 
@@ -13,8 +13,15 @@ export function FetchMoreProgress({ visible }: FetchMoreProgressProps) {
     <Progress
       size="xs"
       value={100}
-      animated
-      style={{ position: 'absolute', bottom: 0, left: 0, right: 0 }}
+      aria-label="Loading more rows"
+      style={{
+        position: 'sticky',
+        bottom: 0,
+        left: 0,
+        flexShrink: 0,
+        marginTop: -3,
+        zIndex: 1,
+      }}
     />
   );
 }

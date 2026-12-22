@@ -1,0 +1,24 @@
+{
+  "workspaces": {
+    ".": {
+      "entry": [
+        "src/index.ts",
+        "scripts/*.mjs"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}",
+        "test/**/*.{ts,tsx}",
+        "*.config.ts",
+        "scripts/*.mjs"
+      ]
+    },
+    "example": {
+      "project": [
+        "src/**/*.{ts,tsx}"
+      ],
+      "entry": [
+        "src/browserFixture.tsx"
+      ]
+    }
+  }
+}

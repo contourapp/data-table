@@ -7,3 +7,6 @@ coverage/
 .yarn/install-state.gz
 *.tsbuildinfo
 .DS_Store
+
+playwright-report/
+test-results/

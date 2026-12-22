@@ -34,9 +34,9 @@ const renderTable = (
   navigate?: (href: string) => void,
 ) =>
   renderWithMantine(
-      <DataTableConfigProvider navigate={navigate}>
-        <DataTable dataType="rows" columns={columns} data={data} {...props} />
-      </DataTableConfigProvider>,
+    <DataTableConfigProvider navigate={navigate}>
+      <DataTable dataType="rows" columns={columns} data={data} {...props} />
+    </DataTableConfigProvider>,
   );
 
 describe('DataTable sorting', () => {
@@ -120,11 +120,6 @@ describe('sort indicators', () => {
       />,
     );
 
-  const positions = () =>
-    [...document.querySelectorAll('.cdt-sort-position')].map(
-      (el) => el.textContent,
-    );
-
   it('marks only the sorted column', () => {
     renderSortable([{ id: 'name', desc: false }]);
 
@@ -149,4 +144,95 @@ describe('sort indicators', () => {
 
     expect(positions()).toEqual([]);
   });
+});
+
+const positions = () =>
+  [...document.querySelectorAll('.cdt-sort-position')].map(
+    (el) => el.textContent,
+  );
+
+it('stacks header sorts and retains priorities when toggling or removing one', () => {
+  renderTable({
+    columns: [
+      { accessorKey: 'name', header: 'Name' },
+      { accessorKey: 'id', header: 'Id' },
+    ],
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Name, sort' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Id, sort' }));
+  expect(
+    screen.getByRole('button', { name: 'Name, ascending, priority 1' }),
+  ).toBeInTheDocument();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Id, ascending, priority 2' }),
+  );
+  expect(
+    screen.getByRole('button', { name: 'Id, descending, priority 2' }),
+  ).toBeInTheDocument();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Id, descending, priority 2' }),
+  );
+  expect(screen.getByRole('button', { name: 'Id, sort' })).toBeInTheDocument();
+  expect(
+    screen.getByRole('button', { name: 'Name, ascending, priority 1' }),
+  ).toBeInTheDocument();
+});
+
+it('keeps the existing sort when the configured header limit is reached', () => {
+  renderTable({
+    maxSorts: 1,
+    columns: [
+      { accessorKey: 'name', header: 'Name' },
+      { accessorKey: 'id', header: 'Id' },
+    ],
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Name, sort' }));
+  const other = screen.getByRole('button', { name: 'Id, sort' });
+  expect(other).toBeDisabled();
+  fireEvent.click(other);
+  expect(
+    screen.getByRole('button', { name: 'Name, ascending, priority 1' }),
+  ).toBeEnabled();
+});
+
+it.each(['rowSelection', 'selectedRows'] as const)(
+  'renders controlled selection through %s',
+  (prop) => {
+    renderTable({ [prop]: { '1': true }, onRowSelectionChange: vi.fn() });
+    expect(screen.getByRole('checkbox', { name: 'Select 1' })).toBeChecked();
+    expect(
+      screen.getByRole('checkbox', { name: 'Select 2' }),
+    ).not.toBeChecked();
+  },
+);
+
+it('prefers an empty canonical selection over the legacy selection', () => {
+  renderTable({
+    rowSelection: {},
+    selectedRows: { '1': true },
+    onRowSelectionChange: vi.fn(),
+  });
+  expect(screen.getByRole('checkbox', { name: 'Select 1' })).not.toBeChecked();
+});
+
+it.each(['initialExpanded', 'defaultExpanded'] as const)(
+  'uses %s only for initial expansion',
+  (prop) => {
+    renderTable({
+      [prop]: {},
+      renderDetailsPanel: ({ row }) => <div>Details for {row.id}</div>,
+    });
+    expect(screen.queryByText('Details for 1')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle row 1' }));
+    expect(screen.getByText('Details for 1')).toBeInTheDocument();
+  },
+);
+
+it('prefers an empty canonical expansion over the legacy expansion', () => {
+  renderTable({
+    initialExpanded: {},
+    defaultExpanded: true,
+    renderDetailsPanel: () => <div>Details</div>,
+  });
+  expect(screen.queryByText('Details')).not.toBeInTheDocument();
 });

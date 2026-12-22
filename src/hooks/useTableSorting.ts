@@ -1,77 +1,76 @@
 'use client';
 
-import type { OnChangeFn, SortingState } from '@tanstack/react-table';
-import { useCallback, useEffect, useState, useTransition } from 'react';
-
-import type { DataTableColumnDef } from '../DataTable.js';
-import { deriveTableFieldMappingFromColumns } from '../filterHelpers.js';
+import type { SortingState } from '@tanstack/react-table';
 import {
-  setSearchParamsFromSorting,
-  deriveSortingFromSearchParams,
-} from '../tableHelpers.js';
+  useCallback,
+  useMemo,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
 
-/** Direction of a single `orderBy` entry. */
-export type OrderByDirection = 'ASC' | 'DESC';
+import {
+  getColumnId,
+  getColumnAccessor,
+  getSortableColumns,
+} from '../columnHelpers.js';
+import type { DataTableColumnDef } from '../DataTable.js';
 
-/**
- * Custom hook for managing sorting state with search params synchronization
- *
- * Automatically manages sorting state and synchronizes it with URL search parameters.
- * When sorting changes, the URL is updated to preserve sorting state across page navigation.
- * Configuration is automatically derived from column definitions.
- *
- * @param searchParams - Search params the page was rendered with
- * @param columns - Column definitions to derive sorting config from
- * @param defaultSort - Default sorting configuration
- */
-export function useTableSorting<TData extends object>(
-  searchParams: Record<string, string | string[] | undefined> | undefined,
-  columns: DataTableColumnDef<TData>[],
-  defaultSort?: { id: string; desc: boolean },
-) {
-  const [sorting, setSortingState] = useState<SortingState>(() => {
-    if (searchParams) {
-      const sortingFromParams = deriveSortingFromSearchParams(searchParams);
-      if (sortingFromParams && sortingFromParams.length > 0) {
-        return sortingFromParams;
-      }
+export type TableSortingOptions<TData extends object> = {
+  columns: DataTableColumnDef<TData>[];
+} & (
+  | {
+      initialSorting?: SortingState;
+      state?: never;
+      onStateChange?: never;
     }
+  | {
+      initialSorting?: never;
+      state: SortingState;
+      onStateChange: Dispatch<SetStateAction<SortingState>>;
+    }
+);
 
-    return defaultSort ? [defaultSort] : [];
-  });
-  // The derived `orderBy` commonly feeds a suspense-enabled query's variables;
-  // updating it outside a transition re-suspends the page into its fallback.
-  const [, startTransition] = useTransition();
-  const setSorting = useCallback<OnChangeFn<SortingState>>(
-    (updater) => startTransition(() => setSortingState(updater)),
-    [startTransition],
+export function useTableSorting<TData extends object>({
+  columns,
+  initialSorting = [],
+  state: controlledState,
+  onStateChange,
+}: TableSortingOptions<TData>) {
+  const [localState, setLocalState] = useState(initialSorting);
+  const state = controlledState ?? localState;
+  const update = onStateChange ?? setLocalState;
+  const sorting = useMemo(
+    () => resolveSorting(state, columns),
+    [state, columns],
   );
+  const setSorting = useCallback(
+    (action: SetStateAction<SortingState>) => {
+      update((previous) =>
+        typeof action === 'function'
+          ? action(resolveSorting(previous, columns))
+          : action,
+      );
+    },
+    [update, columns],
+  );
+  return { sorting, setSorting };
+}
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const urlSearchParams = new URLSearchParams(window.location.search);
-    setSearchParamsFromSorting(sorting, urlSearchParams);
-    window.history.replaceState(null, '', `?${urlSearchParams.toString()}`);
-  }, [sorting]);
-
-  const mappingConfig = deriveTableFieldMappingFromColumns(columns);
-
-  const orderBy = sorting.flatMap((sort) => {
-    const config = mappingConfig[sort.id];
-    if (!config || config.enableSorting === false || !config.field) return [];
-
-    const direction: OrderByDirection = sort.desc ? 'DESC' : 'ASC';
-
-    return [
-      {
-        [config.field]: direction,
-      },
-    ];
+function resolveSorting<TData extends object>(
+  state: SortingState,
+  columns: DataTableColumnDef<TData>[],
+): SortingState {
+  const available = getSortableColumns(columns);
+  const seen = new Set<string>();
+  return state.flatMap((sort) => {
+    const column = available.find(
+      (col) =>
+        getColumnId(col) === sort.id || getColumnAccessor(col) === sort.id,
+    );
+    const id = column && getColumnId(column);
+    if (!id || seen.has(id)) return [];
+    seen.add(id);
+    return [{ ...sort, id }];
   });
-
-  return {
-    sorting,
-    orderBy,
-    setSorting,
-  };
 }

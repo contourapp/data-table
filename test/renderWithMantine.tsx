@@ -1,12 +1,12 @@
 import { MantineProvider } from '@mantine/core';
 import { render } from '@testing-library/react';
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
-/**
- * Mantine's `env="test"` disables transitions and portals. Without it, a menu
- * or select dropdown opens but its enter transition never settles under jsdom,
- * leaving the content mounted at `display: none` and invisible to role queries.
- */
+/** Disables transitions and portals that cannot settle in jsdom. */
 export function renderWithMantine(ui: ReactElement) {
-  return render(<MantineProvider env="test">{ui}</MantineProvider>);
+  return render(ui, { wrapper: TestProvider });
+}
+
+function TestProvider({ children }: { children: ReactNode }) {
+  return <MantineProvider env="test">{children}</MantineProvider>;
 }

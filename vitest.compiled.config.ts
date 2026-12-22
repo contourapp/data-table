@@ -1,0 +1,14 @@
+import { defineConfig, mergeConfig } from 'vitest/config';
+
+import base from './vitest.config.js';
+
+export default mergeConfig(
+  base,
+  defineConfig({
+    resolve: {
+      alias: {
+        '../src/index.js': new URL('./dist/index.js', import.meta.url).pathname,
+      },
+    },
+  }),
+);

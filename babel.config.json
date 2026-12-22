@@ -1,0 +1,7 @@
+{
+  "plugins": [["babel-plugin-react-compiler", { "target": "19" }]],
+  "presets": [
+    ["@babel/preset-react", { "runtime": "automatic" }],
+    "@babel/preset-typescript"
+  ]
+}

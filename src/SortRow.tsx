@@ -5,35 +5,21 @@ import { IconArrowDown, IconArrowUp, IconX } from '@tabler/icons-react';
 import type { SortingState } from '@tanstack/react-table';
 import type { CSSProperties } from 'react';
 
-import { classNames } from './classNames.js';
 import { useChipDragProps, type ChipReorder } from './chipReorder.js';
+import { classNames } from './classNames.js';
 
 export type ColumnSort = SortingState[number];
 
-interface SortRowProps {
+export interface SortRowProps {
   sort: ColumnSort;
   columnOptions: { value: string; label: string }[];
   updateSort: (columnId: string, updates: Partial<ColumnSort>) => void;
   removeSort: (columnId: string) => void;
-  /**
-   * Drag state for this chip's position among the sorts, which is the sort's
-   * precedence. Omit it and the chip is not reorderable.
-   */
+  /** Omit to disable chip reordering. */
   chip?: ChipReorder;
 }
 
-/**
- * One sort chip in the toolbar: the column, an arrow that flips its direction,
- * and a control to drop it.
- *
- * Deliberately a different shape from `FilterRow`. A filter is an expression —
- * column, operator, value — while a sort is a column and a direction, and the
- * arrow here is the same glyph the column's header shows, so the two read as
- * one state.
- *
- * Chips drag to reorder, and for a sort that order is precedence: the first
- * chip decides the rows and the rest break its ties.
- */
+/** A sort chip whose position determines sort precedence. */
 export function SortRow({
   sort,
   columnOptions,
@@ -61,7 +47,7 @@ export function SortRow({
             '--cdt-field-min': '52px',
             '--cdt-field-max': '140px',
             '--cdt-field-ch': columnLabel.length,
-          } as CSSProperties
+          } satisfies CSSProperties & Record<`--${string}`, string | number>
         }
         data={columnOptions}
         value={sort.id}
@@ -69,7 +55,10 @@ export function SortRow({
         comboboxProps={{ offset: 4, width: 'max-content' }}
         rightSection={null}
       />
-      <Tooltip label={`${columnLabel} ${direction} — switch to ${flipped}`} openDelay={400}>
+      <Tooltip
+        label={`${columnLabel} ${direction} — switch to ${flipped}`}
+        openDelay={400}
+      >
         <ActionIcon
           aria-label={`Sort direction: ${direction}. Switch to ${flipped}.`}
           size="sm"

@@ -4,11 +4,12 @@ import { ActionIcon } from '@mantine/core';
 import { IconGripVertical } from '@tabler/icons-react';
 import type { DragEvent } from 'react';
 
-interface DragHandleProps {
+export interface DragHandleProps {
   rowIndex: number;
   onDragStart: (e: DragEvent<HTMLButtonElement>, index: number) => void;
   onDragOver: (e: DragEvent<HTMLButtonElement>, index: number) => void;
   onDragEnd: () => void;
+  onMove?: (delta: number) => void;
 }
 
 export function DragHandle({
@@ -16,6 +17,7 @@ export function DragHandle({
   onDragStart,
   onDragOver,
   onDragEnd,
+  onMove,
 }: DragHandleProps) {
   return (
     <ActionIcon
@@ -23,6 +25,17 @@ export function DragHandle({
       size="xs"
       variant="subtle"
       color="gray"
+      title="Drag, or Alt+Up/Down to reorder"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') onDragEnd();
+        if (
+          event.altKey &&
+          (event.key === 'ArrowUp' || event.key === 'ArrowDown')
+        ) {
+          event.preventDefault();
+          onMove?.(event.key === 'ArrowUp' ? -1 : 1);
+        }
+      }}
       draggable
       style={{ cursor: 'grab' }}
       onDragStart={(e) => onDragStart(e, rowIndex)}
