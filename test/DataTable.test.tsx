@@ -3,6 +3,7 @@ import {
   type OnChangeFn,
   type SortingState,
 } from '@tanstack/react-table';
+import { MantineProvider } from '@mantine/core';
 import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -148,5 +149,54 @@ describe('sort indicators', () => {
     renderSortable([{ id: 'name', desc: false }]);
 
     expect(positions()).toEqual([]);
+  });
+});
+
+describe('DataTable grouping', () => {
+  interface Fruit extends Row {
+    kind: string;
+  }
+  const grouped: DataTableColumnDef<Fruit>[] = [
+    { id: 'name', accessorKey: 'name', header: 'Name' },
+    { id: 'kind', accessorKey: 'kind', header: 'Kind' },
+  ];
+  const fruit = (id: string, name: string, kind: string): Fruit => ({
+    id,
+    name,
+    kind,
+  });
+  const table = (rows: Fruit[]) => (
+    <DataTable
+      dataType="rows"
+      columns={grouped}
+      data={rows}
+      grouping={['kind']}
+      columnVisibility={{ kind: false }}
+      hasSubRows
+    />
+  );
+
+  it('keeps the groups the user closed when the data changes', () => {
+    const view = renderWithMantine(
+      table([
+        fruit('1', 'apple', 'pome'),
+        fruit('2', 'avocado', 'berry'),
+        fruit('3', 'banana', 'berry'),
+      ]),
+    );
+    expect(screen.getByText('avocado')).toBeInTheDocument();
+    // Close the berries.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Toggle row' })[1]);
+    expect(screen.queryByText('avocado')).not.toBeInTheDocument();
+    expect(screen.getByText('apple')).toBeInTheDocument();
+
+    // A refetch without the avocado: the berries stay closed, the pome open.
+    view.rerender(
+      <MantineProvider env="test">
+        {table([fruit('1', 'apple', 'pome'), fruit('3', 'banana', 'berry')])}
+      </MantineProvider>,
+    );
+    expect(screen.queryByText('banana')).not.toBeInTheDocument();
+    expect(screen.getByText('apple')).toBeInTheDocument();
   });
 });
