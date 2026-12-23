@@ -338,7 +338,7 @@
 }
 
 /* Kept in the flow: removing it could let the row fit again and flip back. */
-.cdt-toolbar-rows[data-wrapped] .cdt-toolbar-divider {
+.cdt-toolbar-divider[data-hidden] {
   visibility: hidden;
 }
 
@@ -351,7 +351,11 @@
   flex: 0 0 auto;
 }
 
+/* Takes what the row has left, so a search box can shrink before the row breaks. */
 .cdt-toolbar-trailing {
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: flex-end;
   margin-left: auto;
 }
 

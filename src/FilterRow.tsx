@@ -214,6 +214,7 @@ export function FilterRow<TData extends object>({
           }
           placeholder="Select..."
           comboboxProps={{ offset: 4, width: 'max-content' }}
+          rightSection={null}
         />
       );
     }

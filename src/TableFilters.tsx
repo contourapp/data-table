@@ -260,12 +260,17 @@ export function TableFilters<TData extends object>({
       0
     ) {
       rows.removeAttribute('data-wrapped');
+      rows
+        .querySelectorAll(`.${classNames.toolbarDivider}`)
+        .forEach((divider) => divider.removeAttribute('data-hidden'));
       groups.forEach(markOverflow);
       return undefined;
     }
-    const sections = Array.from(rows.children).filter(
-      (element) => !element.classList.contains(classNames.toolbarDivider),
-    );
+    const isDivider = (element: Element) =>
+      element.classList.contains(classNames.toolbarDivider);
+    const children = Array.from(rows.children);
+    const sections = children.filter((element) => !isDivider(element));
+    const dividers = children.filter(isDivider);
 
     const publish = () => {
       const first = sections[0]?.getBoundingClientRect().bottom ?? 0;
@@ -274,6 +279,18 @@ export function TableFilters<TData extends object>({
           index > 0 && section.getBoundingClientRect().top >= first,
       );
       rows.toggleAttribute('data-wrapped', wrapped);
+      // A divider only hides when the row breaks at it; the rest keep
+      // separating the sections that still share a row.
+      dividers.forEach((divider) => {
+        const before = divider.previousElementSibling;
+        const after = divider.nextElementSibling;
+        const leadsRow =
+          !!before &&
+          !!after &&
+          after.getBoundingClientRect().top >
+            before.getBoundingClientRect().top;
+        divider.toggleAttribute('data-hidden', leadsRow);
+      });
       groups.forEach(markOverflow);
     };
     publish();
